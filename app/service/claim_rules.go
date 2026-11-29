@@ -73,3 +73,10 @@ func CheckUserCancel(claim *model.Claim, userID int) error {
 	}
 	return CheckClaimTransition(claim.Status, model.ClaimCancelled)
 }
+
+func ClaimDecisionEventType(to string) (string, bool) {
+	if to == model.ClaimApproved {
+		return model.EventClaimApproved, true
+	}
+	return "", false
+}

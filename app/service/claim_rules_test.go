@@ -99,3 +99,25 @@ func TestCheckUserCancel(t *testing.T) {
 		t.Fatalf("klaim rejected tidak bisa dibatalkan, dapat %v", err)
 	}
 }
+
+func TestClaimDecisionEventType(t *testing.T) {
+	cases := []struct {
+		to        string
+		wantEvent string
+		wantOK    bool
+	}{
+		{model.ClaimApproved, model.EventClaimApproved, true},
+		{model.ClaimRejected, "", false},
+		{model.ClaimCancelled, "", false},
+		{model.ClaimExpired, "", false},
+		{model.ClaimWaitlisted, "", false},
+		{model.ClaimPending, "", false},
+	}
+
+	for _, tc := range cases {
+		event, ok := ClaimDecisionEventType(tc.to)
+		if event != tc.wantEvent || ok != tc.wantOK {
+			t.Errorf("ClaimDecisionEventType(%s) = (%q, %v), want (%q, %v)", tc.to, event, ok, tc.wantEvent, tc.wantOK)
+		}
+	}
+}
