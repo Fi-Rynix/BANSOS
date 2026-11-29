@@ -16,7 +16,8 @@ func NewMongoClient(ctx context.Context) (*mongo.Client, error) {
 
 	opts := options.Client().
 		ApplyURI(uri).
-		SetMaxPoolSize(uint64(config.GetEnvInt("MONGO_MAX_POOL", 20)))
+		SetMaxPoolSize(uint64(config.GetEnvInt("MONGO_MAX_POOL", 20))).
+		SetBSONOptions(&options.BSONOptions{ObjectIDAsHexString: true})
 
 	client, err := mongo.Connect(opts)
 	if err != nil {
