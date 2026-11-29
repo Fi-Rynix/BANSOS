@@ -19,15 +19,19 @@ type ClaimService struct {
 	tx      *repository.TxManager
 	claims  repository.ClaimRepository
 	batches repository.BatchRepository
+	modules repository.ModuleRepository
+	outbox  repository.OutboxRepository
 	perms   PermissionChecker
 }
 
-func NewClaimService(pool *pgxpool.Pool, claims repository.ClaimRepository, batches repository.BatchRepository, perms PermissionChecker) *ClaimService {
+func NewClaimService(pool *pgxpool.Pool, claims repository.ClaimRepository, batches repository.BatchRepository, modules repository.ModuleRepository, outbox repository.OutboxRepository, perms PermissionChecker) *ClaimService {
 	return &ClaimService{
 		pool:    pool,
 		tx:      repository.NewTxManager(pool),
 		claims:  claims,
 		batches: batches,
+		modules: modules,
+		outbox:  outbox,
 		perms:   perms,
 	}
 }
@@ -122,7 +126,8 @@ func (s *ClaimService) changeStatus(ctx context.Context, actorID, claimID int, t
 		if err != nil {
 			return err
 		}
-		if _, err := s.batches.FindByIDForUpdate(ctx, tx, peek.BatchID); err != nil {
+		batch, err := s.batches.FindByIDForUpdate(ctx, tx, peek.BatchID)
+		if err != nil {
 			return err
 		}
 		current, err := s.claims.FindByIDForUpdate(ctx, tx, claimID)
@@ -152,6 +157,9 @@ func (s *ClaimService) changeStatus(ctx context.Context, actorID, claimID int, t
 		}); err != nil {
 			return err
 		}
+		if err := s.publishDecision(ctx, tx, updated, batch.ModuleID); err != nil {
+			return err
+		}
 
 		if TransitionReleasesSlot(current.Status, to) {
 			if err := s.batches.ReleaseSlot(ctx, tx, current.BatchID); err != nil {
@@ -165,6 +173,23 @@ func (s *ClaimService) changeStatus(ctx context.Context, actorID, claimID int, t
 		return nil, err
 	}
 	return updated, nil
+}
+
+func (s *ClaimService) publishDecision(ctx context.Context, tx repository.DBTX, claim *model.Claim, moduleID int) error {
+	eventType, ok := ClaimDecisionEventType(claim.Status)
+	if !ok {
+		return nil
+	}
+	module, err := s.modules.FindByID(ctx, tx, moduleID)
+	if err != nil {
+		return err
+	}
+	return s.outbox.WithTx(tx).Insert(ctx, eventType, model.ClaimDecisionEvent{
+		UserID:     claim.UserID,
+		ClaimID:    claim.ID,
+		ModuleName: module.Title,
+		Status:     claim.Status,
+	})
 }
 
 // promoteWaitlist mengisi slot yang baru kosong dengan antrean terdepan.
