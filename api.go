@@ -42,11 +42,12 @@ func startAPI(logger *slog.Logger, pool *pgxpool.Pool) *fiber.App {
 	refreshTTL := time.Duration(config.GetEnvInt("JWT_REFRESH_TTL_DAYS", 7)) * 24 * time.Hour
 
 	app := config.NewApp(logger, route.Dependencies{
-		Pool:        pool,
-		Mongo:       mongoClient,
-		AuthService: service.NewAuthService(pool, userRepo, tokenRepo, jwtManager, refreshTTL),
-		UserService: service.NewUserService(pool, userRepo, tokenRepo),
-		Permissions: permissionSet,
+		Pool:          pool,
+		Mongo:         mongoClient,
+		MongoDatabase: config.GetEnv("MONGO_DATABASE", "bansos_backend"),
+		AuthService:   service.NewAuthService(pool, userRepo, tokenRepo, jwtManager, refreshTTL),
+		UserService:   service.NewUserService(pool, userRepo, tokenRepo),
+		Permissions:   permissionSet,
 	})
 
 	app.Hooks().OnShutdown(func() error {

@@ -18,6 +18,7 @@ import (
 type Dependencies struct {
 	Pool          *pgxpool.Pool
 	Mongo         *mongo.Client
+	MongoDatabase string
 	EnableSwagger bool
 
 	AuthService *service.AuthService
@@ -60,7 +61,7 @@ func Register(app *fiber.App, deps Dependencies) {
 	claimService := service.NewClaimService(deps.Pool, repository.NewClaimRepository(), batchRepo, perms)
 	RegisterClaimRoutes(api, claimService, perms)
 
-	contentRepo := repository.NewContentRepository(deps.Mongo.Database("bansos_backend"))
+	contentRepo := repository.NewContentRepository(deps.Mongo.Database(deps.MongoDatabase))
 	if err := contentRepo.EnsureIndexes(context.Background()); err != nil {
 		panic(fmt.Sprintf("gagal membuat index MongoDB: %v", err))
 	}
