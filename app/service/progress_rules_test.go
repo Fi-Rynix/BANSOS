@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"testing"
 
 	"bansos-backend/app/model"
@@ -54,5 +55,25 @@ func TestSummarizeProgress(t *testing.T) {
 	s := SummarizeProgress(p, sampleLessons)
 	if s.TotalLessons != 4 || s.Percent != 75 || s.Completed {
 		t.Fatalf("ringkasan salah: %+v", s)
+	}
+}
+
+func TestModuleLessonSlugs(t *testing.T) {
+	content := &model.ModuleContent{
+		Chapters: []model.Chapter{
+			{Title: "Dasar", Lessons: []model.Lesson{{Slug: "intro"}, {Slug: "variabel"}}},
+			{Title: "Kosong"},
+			{Title: "Lanjut", Lessons: []model.Lesson{{Slug: "fungsi"}}},
+		},
+	}
+
+	got := ModuleLessonSlugs(content)
+	want := []string{"intro", "variabel", "fungsi"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ModuleLessonSlugs = %v, want %v", got, want)
+	}
+
+	if got := ModuleLessonSlugs(nil); got == nil || len(got) != 0 {
+		t.Fatalf("konten nil harus menghasilkan slice kosong, bukan %v", got)
 	}
 }
