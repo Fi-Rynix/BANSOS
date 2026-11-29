@@ -43,8 +43,11 @@ func (s *ContentService) Get(c *fiber.Ctx) error {
 	defer cancel()
 
 	mod, err := s.moduleRepo.FindByID(ctx, s.pool, id)
-	if err != nil {
+	if errors.Is(err, repository.ErrModuleNotFound) {
 		return helper.NotFound("modul tidak ditemukan")
+	}
+	if err != nil {
+		return helper.Internal(err)
 	}
 
 	if !mod.IsActive {
@@ -70,6 +73,25 @@ type UpsertContentRequest struct {
 	Chapters []model.Chapter `json:"chapters" validate:"required,min=1,dive"`
 }
 
+// duplicateLessonSlug mengembalikan slug pertama yang muncul lebih dari sekali,
+// karena progres menghitung persen dan status selesai berdasarkan slug.
+func duplicateLessonSlug(chapters []model.Chapter) string {
+	seen := make(map[string]struct{})
+	for _, ch := range chapters {
+		for _, lesson := range ch.Lessons {
+			slug := strings.TrimSpace(lesson.Slug)
+			if slug == "" {
+				continue
+			}
+			if _, ok := seen[slug]; ok {
+				return slug
+			}
+			seen[slug] = struct{}{}
+		}
+	}
+	return ""
+}
+
 func (s *ContentService) Upsert(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -85,12 +107,18 @@ func (s *ContentService) Upsert(c *fiber.Ctx) error {
 	if fields := helper.ValidateStruct(req); fields != nil {
 		return helper.Validation(fields)
 	}
+	if dup := duplicateLessonSlug(req.Chapters); dup != "" {
+		return helper.Validation(map[string]string{"chapters": "slug lesson ganda: " + dup})
+	}
 
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
 	if _, err := s.moduleRepo.FindByID(ctx, s.pool, id); err != nil {
-		return helper.NotFound("modul tidak ditemukan")
+		if errors.Is(err, repository.ErrModuleNotFound) {
+			return helper.NotFound("modul tidak ditemukan")
+		}
+		return helper.Internal(err)
 	}
 
 	content := model.ModuleContent{
