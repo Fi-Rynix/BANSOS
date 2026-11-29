@@ -3,7 +3,7 @@ package model
 import "time"
 
 type Lesson struct {
-	Slug  string `bson:"slug" json:"slug" validate:"required"`
+	Slug  string `bson:"slug" json:"slug" validate:"required,max=100,nospace"`
 	Title string `bson:"title" json:"title" validate:"required"`
 	Body  string `bson:"body" json:"body" validate:"required"`
 }
