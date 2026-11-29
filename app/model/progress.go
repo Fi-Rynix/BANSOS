@@ -7,7 +7,7 @@ type Progress struct {
 	ModuleID         int            `bson:"module_id" json:"module_id"`
 	CompletedLessons []string       `bson:"completed_lessons" json:"completed_lessons"`
 	QuizScores       map[string]int `bson:"quiz_scores" json:"quiz_scores"`
-	UpdatedAt        time.Time      `bson:"updated_at" json:"updated_at"`
+	UpdatedAt        time.Time      `bson:"updated_at" json:"updated_at,omitzero"`
 }
 
 type CompleteLessonRequest struct {
@@ -21,7 +21,8 @@ type SubmitQuizRequest struct {
 
 type ProgressSummary struct {
 	Progress
-	TotalLessons int  `json:"total_lessons"`
-	Percent      int  `json:"percent"`
-	Completed    bool `json:"completed"`
+	ModuleTitle  string `json:"module_title,omitempty"`
+	TotalLessons int    `json:"total_lessons"`
+	Percent      int    `json:"percent"`
+	Completed    bool   `json:"completed"`
 }
