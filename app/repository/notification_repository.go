@@ -13,6 +13,7 @@ import (
 type NotificationRepository interface {
 	WithTx(tx DBTX) NotificationRepository
 	Claim(ctx context.Context, n model.Notification) (bool, error)
+	MarkSent(ctx context.Context, outboxID int64, userID int) error
 	FindByUser(ctx context.Context, userID, limit int) ([]model.Notification, error)
 }
 
@@ -33,7 +34,10 @@ func (r *notificationRepository) Claim(ctx context.Context, n model.Notification
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO notifications (outbox_id, user_id, channel, subject, body)
 		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (outbox_id, user_id) DO NOTHING
+		ON CONFLICT (outbox_id, user_id) DO UPDATE
+			SET subject = EXCLUDED.subject,
+				body = EXCLUDED.body
+			WHERE notifications.sent_at IS NULL
 		RETURNING id`,
 		n.OutboxID, n.UserID, n.Channel, n.Subject, n.Body).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -43,6 +47,17 @@ func (r *notificationRepository) Claim(ctx context.Context, n model.Notification
 		return false, fmt.Errorf("mencatat notifikasi: %w", err)
 	}
 	return true, nil
+}
+
+func (r *notificationRepository) MarkSent(ctx context.Context, outboxID int64, userID int) error {
+	if _, err := r.db.Exec(ctx, `
+		UPDATE notifications
+		SET sent_at = NOW()
+		WHERE outbox_id = $1 AND user_id = $2`,
+		outboxID, userID); err != nil {
+		return fmt.Errorf("menandai notifikasi terkirim: %w", err)
+	}
+	return nil
 }
 
 func (r *notificationRepository) FindByUser(ctx context.Context, userID, limit int) ([]model.Notification, error) {

@@ -27,13 +27,13 @@ type NotificationJob struct {
 }
 
 type Notification struct {
-	ID        int64     `json:"id"`
-	OutboxID  int64     `json:"outbox_id"`
-	UserID    int       `json:"user_id"`
-	Channel   string    `json:"channel"`
-	Subject   string    `json:"subject"`
-	Body      string    `json:"body"`
-	SentAt    time.Time `json:"sent_at"`
+	ID       int64      `json:"id"`
+	OutboxID int64      `json:"outbox_id"`
+	UserID   int        `json:"user_id"`
+	Channel  string     `json:"channel"`
+	Subject  string     `json:"subject"`
+	Body     string     `json:"body"`
+	SentAt   *time.Time `json:"sent_at"`
 }
 
 type Message struct {
@@ -43,10 +43,10 @@ type Message struct {
 }
 
 type ClaimDecisionEvent struct {
-	UserID    int    `json:"user_id"`
-	ClaimID   int    `json:"claim_id"`
+	UserID     int    `json:"user_id"`
+	ClaimID    int    `json:"claim_id"`
 	ModuleName string `json:"module_name"`
-	Status    string `json:"status"`
+	Status     string `json:"status"`
 }
 
 type CertificateEvent struct {

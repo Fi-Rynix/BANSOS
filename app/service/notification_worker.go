@@ -91,6 +91,25 @@ func (w *NotificationWorker) HandleSend(ctx context.Context, t *asynq.Task) erro
 			Body:    fmt.Sprintf("Selamat %s! Sertifikat untuk modul %s telah terbit dengan serial %s.", name, event.ModuleName, event.Serial),
 		}
 
+	case model.EventCertificateRevoked:
+		var event model.CertificateEvent
+		if err := json.Unmarshal(job.Payload, &event); err != nil {
+			return fmt.Errorf("%w: payload certificate rusak: %v", asynq.SkipRetry, err)
+		}
+		userID = event.UserID
+		name, email, err := w.users.GetContact(ctx, userID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return fmt.Errorf("%w: user %d tidak ditemukan", asynq.SkipRetry, userID)
+		}
+		if err != nil {
+			return err
+		}
+		msg = model.Message{
+			To:      email,
+			Subject: "Sertifikat BANSOS Dicabut",
+			Body:    fmt.Sprintf("Halo %s, sertifikat untuk modul %s dengan serial %s telah dicabut.", name, event.ModuleName, event.Serial),
+		}
+
 	default:
 		return fmt.Errorf("%w: event_type tidak dikenal: %q", asynq.SkipRetry, job.EventType)
 	}
@@ -129,6 +148,10 @@ func (w *NotificationWorker) HandleSend(ctx context.Context, t *asynq.Task) erro
 		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
 	}
 	if err != nil {
+		return err
+	}
+
+	if err := w.notifications.MarkSent(ctx, job.OutboxID, userID); err != nil {
 		return err
 	}
 
