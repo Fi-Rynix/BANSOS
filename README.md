@@ -204,10 +204,12 @@ Satu fitur yang harus berjalan utuh pada boilerplate: kelola modul pembelajaran 
 
 ## Anggota dan Peran
 
-Pembagian kerja berupa vertical slice per domain: tiap anggota mengerjakan domainnya dari entity sampai route. Skeleton infrastruktur (init module, config, helper dasar, docker compose) dikerjakan bersama di awal lewat PR kecil. Nomor urut migration dikoordinasikan di PR pertama.
+Pembagian kerja mengikuti arahan dosen: dipotong per role RBAC terlebih dahulu, lalu di dalam role dipotong per modul dan fitur. Setiap anggota memikul satu role utuh dari entity sampai route. Skeleton infrastruktur (init module, config, helper dasar, docker compose) dikerjakan bersama di awal lewat PR kecil. Branch diberi nama pemikul role lalu fiturnya, dan dibiarkan ada setelah PR di-merge sebagai jejak penugasan.
 
-| Anggota | Peran | Cakupan | Contoh branch |
-|---------|-------|---------|---------------|
-| Rafi Ihya Azzaky | Git Master, auth dan RBAC | user, register, login, refresh, roles dan permissions, middleware auth dan permission, file jahitan route.go dan main.go, review PR | feat/auth, feat/rbac |
-| Daffa Eka Saputra | Modul, batch, dan war | modul, batch kuota, klaim slot, log klaim, fitur utuh kelola modul, uji beban war | feat/claim-war |
-| Valentino Chandra | Konten, sertifikat, dan worker | konten MongoDB, progres, kuis, sertifikat dan verifikasi publik, outbox dan notifikasi email | feat/certificate, feat/worker |
+| Anggota | Role yang dipikul | Cakupan | Contoh branch |
+|---------|-------------------|---------|---------------|
+| Rafi Ihya Azzaky | Admin | Git Master; auth, RBAC, kelola user, kelola modul, kelola batch kuota; penjaga file jahitan; review semua PR | ihya/auth-rbac, ihya/module-crud, ihya/batch-quota |
+| Daffa Eka Saputra | Peserta | katalog, war slot, klaim dan log klaim, progres belajar, kuis, riwayat, verifikasi sertifikat publik, uji beban war | daffa/war-claim, daffa/progress-quiz, daffa/certificate-verify |
+| Valentino Chandra | Pengelola | verifikasi klaim, validasi kelulusan, penerbitan dan pencabutan sertifikat, konten modul MongoDB, outbox dan worker notifikasi | valen/verification, valen/content-mongo, valen/worker-notify |
+
+Pakta kerja antar anggota (wilayah file, aturan boleh dan tidak boleh, ritus koordinasi) ada di pakta-kerja-tim.md; jadwal kerja, peta dependency, penamaan branch, dan reservasi migration ada di roadmap-kerja-tim.md.
