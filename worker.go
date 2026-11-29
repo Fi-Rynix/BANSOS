@@ -43,13 +43,11 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 		config.GetEnvInt("RELAY_BATCH", 100),
 	)
 
-	var users service.UserContactFetcher
-	if users == nil {
-		logger.Warn("UserContactFetcher nil — task notifikasi bisa panic saat dijalankan")
-	}
+	userRepo := repository.NewUserRepository()
+	userContact := service.NewUserContactFetcher(userRepo, pool)
 
 	worker := service.NewNotificationWorker(
-		users,
+		userContact,
 		notifRepo, txManager, mailer, logger,
 	)
 
