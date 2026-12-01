@@ -70,7 +70,7 @@ func Register(app *fiber.App, deps Dependencies) {
 	if err := progressRepo.EnsureIndexes(context.Background()); err != nil {
 		panic(fmt.Sprintf("gagal membuat index progres MongoDB: %v", err))
 	}
-	progressService := service.NewProgressService(deps.Pool, repository.NewClaimRepository(), progressRepo, contentRepo)
+	progressService := service.NewProgressService(deps.Pool, repository.NewClaimRepository(), progressRepo, contentRepo, moduleRepo)
 	RegisterProgressRoutes(api, progressService, perms)
 }
 

@@ -19,10 +19,11 @@ type ProgressService struct {
 	claims   repository.ClaimRepository
 	progress repository.ProgressRepository
 	content  repository.ContentRepository
+	modules  repository.ModuleRepository
 }
 
-func NewProgressService(pool *pgxpool.Pool, claims repository.ClaimRepository, progress repository.ProgressRepository, content repository.ContentRepository) *ProgressService {
-	return &ProgressService{pool: pool, claims: claims, progress: progress, content: content}
+func NewProgressService(pool *pgxpool.Pool, claims repository.ClaimRepository, progress repository.ProgressRepository, content repository.ContentRepository, modules repository.ModuleRepository) *ProgressService {
+	return &ProgressService{pool: pool, claims: claims, progress: progress, content: content, modules: modules}
 }
 
 func emptyProgress(userID, moduleID int) model.Progress {
@@ -126,7 +127,11 @@ func (s *ProgressService) Get(c *fiber.Ctx) error {
 	if err := s.requireApproved(ctx, user.UserID, moduleID); err != nil {
 		return progressError(err)
 	}
-	result, err := s.summary(ctx, user.UserID, moduleID, "")
+	module, err := s.modules.FindByID(ctx, s.pool, moduleID)
+	if err != nil {
+		return progressError(err)
+	}
+	result, err := s.summary(ctx, user.UserID, moduleID, module.Title)
 	if err != nil {
 		return progressError(err)
 	}
