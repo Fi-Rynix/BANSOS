@@ -162,6 +162,10 @@ func (s *ProgressService) CompleteLesson(c *fiber.Ctx) error {
 	if err := s.requireApproved(ctx, user.UserID, moduleID); err != nil {
 		return progressError(err)
 	}
+	module, err := s.modules.FindByID(ctx, s.pool, moduleID)
+	if err != nil {
+		return progressError(err)
+	}
 	slugs, err := s.lessonSlugs(ctx, moduleID)
 	if err != nil {
 		return progressError(err)
@@ -174,5 +178,7 @@ func (s *ProgressService) CompleteLesson(c *fiber.Ctx) error {
 	if err != nil {
 		return helper.Internal(err)
 	}
-	return helper.Success(c, fiber.StatusOK, "OK", "lesson ditandai selesai", SummarizeProgress(*stored, slugs))
+	result := SummarizeProgress(*stored, slugs)
+	result.ModuleTitle = module.Title
+	return helper.Success(c, fiber.StatusOK, "OK", "lesson ditandai selesai", result)
 }
