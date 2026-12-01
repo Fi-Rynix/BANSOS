@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -182,7 +183,9 @@ func (s *ClaimService) publishDecision(ctx context.Context, tx repository.DBTX, 
 	}
 	module, err := s.modules.FindByID(ctx, tx, moduleID)
 	if err != nil {
-		return err
+		// moduleID berasal dari batch yang sudah dikunci di transaksi ini, jadi
+		// kegagalan di sini masalah teknis, bukan modul yang tidak ada.
+		return helper.Internal(fmt.Errorf("baca modul %d untuk event klaim %d: %w", moduleID, claim.ID, err))
 	}
 	return s.outbox.WithTx(tx).Insert(ctx, eventType, model.ClaimDecisionEvent{
 		UserID:     claim.UserID,
