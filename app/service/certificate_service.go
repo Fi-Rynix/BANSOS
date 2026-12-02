@@ -47,6 +47,17 @@ func NewCertificateService(
 	}
 }
 
+// IssueCertificate godoc
+// @Summary Menerbitkan sertifikat (Pengelola)
+// @Description Memvalidasi klaim dan progres, lalu menerbitkan serial unik. Memicu event email ke outbox.
+// @Tags certificates
+// @Accept json
+// @Produce json
+// @Param body body model.CertificateIssueRequest true "ID Klaim yang disetujui"
+// @Success 201 {object} model.WebResponse{data=model.Certificate}
+// @Failure 409 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /certificates [post]
 func (s *CertificateService) Issue(c *fiber.Ctx) error {
 	var req model.CertificateIssueRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -123,6 +134,15 @@ func (s *CertificateService) Issue(c *fiber.Ctx) error {
 	return helper.Created(c, "sertifikat berhasil diterbitkan", cert, "/api/v1/certificates/"+strconv.Itoa(cert.ID))
 }
 
+// RevokeCertificate godoc
+// @Summary Mencabut sertifikat (Pengelola)
+// @Description Mengubah status sertifikat menjadi revoked.
+// @Tags certificates
+// @Produce json
+// @Param id path int true "ID Sertifikat"
+// @Success 200 {object} model.WebResponse{data=model.Certificate}
+// @Security BearerAuth
+// @Router /certificates/{id}/revoke [patch]
 func (s *CertificateService) Revoke(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -166,6 +186,15 @@ func (s *CertificateService) Revoke(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "sertifikat berhasil dicabut", cert)
 }
 
+// VerifyCertificate godoc
+// @Summary Verifikasi sertifikat publik
+// @Description Endpoint publik tanpa login untuk mengecek keaslian serial.
+// @Tags certificates
+// @Produce json
+// @Param serial path string true "Nomor Serial Sertifikat"
+// @Success 200 {object} model.WebResponse{data=model.CertificateResponse}
+// @Failure 404 {object} model.ErrorResponse
+// @Router /certificates/verify/{serial} [get]
 func (s *CertificateService) Verify(c *fiber.Ctx) error {
 	serial := c.Params("serial")
 	ctx, cancel := helper.RequestContext(c)
@@ -199,6 +228,14 @@ func (s *CertificateService) Verify(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "verifikasi sertifikat", resp)
 }
 
+// MyCertificates godoc
+// @Summary Daftar sertifikat peserta
+// @Description Melihat semua sertifikat yang dimiliki user yang sedang login.
+// @Tags certificates
+// @Produce json
+// @Success 200 {object} model.WebResponse{data=[]model.Certificate}
+// @Security BearerAuth
+// @Router /certificates/mine [get]
 func (s *CertificateService) Mine(c *fiber.Ctx) error {
 	user, ok := helper.CurrentUser(c)
 	if !ok {
