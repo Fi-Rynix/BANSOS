@@ -73,6 +73,18 @@ func Register(app *fiber.App, deps Dependencies) {
 	}
 	progressService := service.NewProgressService(deps.Pool, repository.NewClaimRepository(), progressRepo, contentRepo, moduleRepo)
 	RegisterProgressRoutes(api, progressService, perms)
+
+	certService := service.NewCertificateService(
+		deps.Pool,
+		repository.NewCertificateRepository(),
+		repository.NewClaimRepository(),
+		moduleRepo,
+		repository.NewUserRepository(),
+		progressRepo,
+		contentRepo,
+		outboxRepo,
+	)
+	RegisterCertificateRoutes(api, certService, perms)
 }
 
 func currentUser(c *fiber.Ctx) error {
