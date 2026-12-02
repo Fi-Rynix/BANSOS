@@ -61,3 +61,16 @@ func SummarizeProgress(p model.Progress, moduleLessons []string) model.ProgressS
 		Completed:    total > 0 && done == total,
 	}
 }
+
+func ModuleLessonSlugs(content *model.ModuleContent) []string {
+	slugs := []string{}
+	if content == nil {
+		return slugs
+	}
+	for _, chapter := range content.Chapters {
+		for _, lesson := range chapter.Lessons {
+			slugs = append(slugs, lesson.Slug)
+		}
+	}
+	return slugs
+}

@@ -32,8 +32,6 @@ func Register(app *fiber.App, deps Dependencies) {
 
 	perms := deps.Permissions
 	api.Get("/me", middleware.RequireAuth, currentUser)
-	api.Get("/me/progress", middleware.RequireAuth,
-		middleware.RequirePermission(perms, "progress:read:own"), currentUser)
 	api.Get("/admin/users/:id", middleware.RequireAuth,
 		middleware.RequirePermission(perms, "user:manage"),
 		middleware.RequireSelf("id"), currentUser)
@@ -68,6 +66,13 @@ func Register(app *fiber.App, deps Dependencies) {
 	}
 	contentService := service.NewContentService(deps.Pool, contentRepo, moduleRepo, perms)
 	RegisterContentRoutes(api, contentService, perms)
+
+	progressRepo := repository.NewProgressRepository(deps.Mongo.Database(deps.MongoDatabase))
+	if err := progressRepo.EnsureIndexes(context.Background()); err != nil {
+		panic(fmt.Sprintf("gagal membuat index progres MongoDB: %v", err))
+	}
+	progressService := service.NewProgressService(deps.Pool, repository.NewClaimRepository(), progressRepo, contentRepo, moduleRepo)
+	RegisterProgressRoutes(api, progressService, perms)
 }
 
 func currentUser(c *fiber.Ctx) error {
