@@ -58,7 +58,8 @@ func Register(app *fiber.App, deps Dependencies) {
 	batchService := service.NewBatchService(deps.Pool, batchRepo, moduleRepo, perms)
 	RegisterBatchRoutes(api, batchService, perms)
 
-	claimService := service.NewClaimService(deps.Pool, repository.NewClaimRepository(), batchRepo, perms)
+	outboxRepo := repository.NewOutboxRepository(deps.Pool)
+	claimService := service.NewClaimService(deps.Pool, repository.NewClaimRepository(), batchRepo, moduleRepo, outboxRepo, perms)
 	RegisterClaimRoutes(api, claimService, perms)
 
 	contentRepo := repository.NewContentRepository(deps.Mongo.Database(deps.MongoDatabase))
