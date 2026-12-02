@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"bansos-backend/app/model"
@@ -14,8 +15,16 @@ func modelTestRegisterEmpty() model.RegisterRequest {
 	return model.RegisterRequest{}
 }
 
+func modelTestName(name string) model.UpdateNameRequest {
+	return model.UpdateNameRequest{Name: name}
+}
+
 func modelTestRole(role string) model.UpdateRoleRequest {
 	return model.UpdateRoleRequest{Role: role}
+}
+
+func modelTestBool(v bool) *bool {
+	return &v
 }
 
 func TestPasswordStrengthReason(t *testing.T) {
@@ -68,6 +77,30 @@ func TestValidateUpdateRole(t *testing.T) {
 	}
 	if errs := ValidateUpdateRole(modelTestRole("superadmin")); errs["role"] == "" {
 		t.Errorf("role tak dikenal seharusnya ditolak, dapat %v", errs)
+	}
+}
+
+func TestValidateUpdateName(t *testing.T) {
+	if errs := ValidateUpdateName(modelTestName("Ihya Azzaky")); errs != nil {
+		t.Errorf("nama wajar seharusnya valid, dapat %v", errs)
+	}
+	if errs := ValidateUpdateName(modelTestName("")); errs["name"] == "" {
+		t.Errorf("nama kosong seharusnya ditolak, dapat %v", errs)
+	}
+	if errs := ValidateUpdateName(modelTestName("ab")); errs["name"] == "" {
+		t.Errorf("nama dua karakter seharusnya ditolak, dapat %v", errs)
+	}
+	if errs := ValidateUpdateName(modelTestName(strings.Repeat("a", 101))); errs["name"] == "" {
+		t.Errorf("nama lebih dari 100 karakter seharusnya ditolak, dapat %v", errs)
+	}
+}
+
+func TestValidateSetActive(t *testing.T) {
+	if errs := ValidateSetActive(model.SetActiveRequest{IsActive: modelTestBool(true)}); errs != nil {
+		t.Errorf("is_active true seharusnya valid, dapat %v", errs)
+	}
+	if errs := ValidateSetActive(model.SetActiveRequest{}); errs["is_active"] == "" {
+		t.Errorf("is_active nil seharusnya ditolak, dapat %v", errs)
 	}
 }
 
