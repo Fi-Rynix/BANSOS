@@ -88,7 +88,7 @@ func (r *certificateRepository) FindByUserID(ctx context.Context, db DBTX, userI
 func (r *certificateRepository) UpdateStatus(ctx context.Context, db DBTX, id int, status string) (*model.Certificate, error) {
 	row := db.QueryRow(ctx, `
 		UPDATE certificates
-		SET status = $2, revoked_at = CASE WHEN $2 = 'revoked' THEN now() ELSE revoked_at END
+		SET status = $2::varchar, revoked_at = CASE WHEN $2::varchar = 'revoked' THEN now() ELSE revoked_at END
 		WHERE id = $1
 		RETURNING `+certColumns, id, status)
 	return scanCert(row)

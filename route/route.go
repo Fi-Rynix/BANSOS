@@ -78,6 +78,7 @@ func Register(app *fiber.App, deps Dependencies) {
 		deps.Pool,
 		repository.NewCertificateRepository(),
 		repository.NewClaimRepository(),
+		repository.NewBatchRepository(),
 		moduleRepo,
 		repository.NewUserRepository(),
 		progressRepo,
