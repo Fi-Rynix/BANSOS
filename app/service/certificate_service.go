@@ -7,7 +7,6 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"bansos-backend/app/model"
 	"bansos-backend/app/repository"
@@ -102,7 +101,7 @@ func (s *CertificateService) Issue(c *fiber.Ctx) error {
 		}
 
 		progress, err := s.progressRepo.Get(ctx, claim.UserID, mod.ID)
-		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		if err != nil && !errors.Is(err, repository.ErrProgressNotFound) {
 			return err
 		}
 		if progress == nil {
@@ -110,7 +109,7 @@ func (s *CertificateService) Issue(c *fiber.Ctx) error {
 		}
 
 		content, err := s.contentRepo.GetByModuleID(ctx, mod.ID)
-		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		if err != nil && !errors.Is(err, repository.ErrContentNotFound) {
 			return err
 		}
 		var lessons []string
