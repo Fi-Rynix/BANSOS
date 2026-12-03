@@ -33,6 +33,16 @@ func NewContentService(
 	}
 }
 
+// GetContent godoc
+// @Summary Mendapatkan konten modul
+// @Description Mengambil konten berdasarkan ID modul. Modul nonaktif hanya bisa diakses pemegang content:manage.
+// @Tags contents
+// @Produce json
+// @Param id path int true "ID modul"
+// @Success 200 {object} model.WebResponse{data=model.ModuleContent}
+// @Failure 404 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /modules/{id}/content [get]
 func (s *ContentService) Get(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -92,6 +102,18 @@ func duplicateLessonSlug(chapters []model.Chapter) string {
 	return ""
 }
 
+// UpsertContent godoc
+// @Summary Menyimpan konten modul
+// @Description Membuat atau memperbarui konten modul di MongoDB.
+// @Tags contents
+// @Accept json
+// @Produce json
+// @Param id path int true "ID modul"
+// @Param body body UpsertContentRequest true "Konten modul"
+// @Success 200 {object} model.WebResponse{data=model.ModuleContent}
+// @Failure 403 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /modules/{id}/content [put]
 func (s *ContentService) Upsert(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {

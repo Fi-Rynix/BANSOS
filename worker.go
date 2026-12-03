@@ -34,6 +34,7 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 	outboxRepo := repository.NewOutboxRepository(pool)
 	notifRepo := repository.NewNotificationRepository(pool)
 	txManager := repository.NewTxManager(pool)
+	users := service.NewUserContactFetcher(repository.NewUserRepository(), pool)
 
 	client := asynq.NewClient(config.RedisOpt())
 
@@ -43,11 +44,8 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 		config.GetEnvInt("RELAY_BATCH", 100),
 	)
 
-	userRepo := repository.NewUserRepository()
-	userContact := service.NewUserContactFetcher(userRepo, pool)
-
 	worker := service.NewNotificationWorker(
-		userContact,
+		users,
 		notifRepo, txManager, mailer, logger,
 	)
 
