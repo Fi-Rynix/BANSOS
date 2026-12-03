@@ -21,19 +21,6 @@ const (
 	relayShutdownTimeout = 10 * time.Second
 )
 
-type userContactAdapter struct {
-	repo repository.UserRepository
-	db   repository.DBTX
-}
-
-func (a *userContactAdapter) GetContact(ctx context.Context, userID int) (string, string, error) {
-	u, err := a.repo.FindByID(ctx, a.db, userID)
-	if err != nil {
-		return "", "", err
-	}
-	return u.Name, u.Email, nil
-}
-
 func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (func(), error) {
 	mailer, err := helper.NewLogMailer(
 		"logs/mail.log",
@@ -47,9 +34,7 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 	outboxRepo := repository.NewOutboxRepository(pool)
 	notifRepo := repository.NewNotificationRepository(pool)
 	txManager := repository.NewTxManager(pool)
-	
-	userRepo := repository.NewUserRepository()
-	users := &userContactAdapter{repo: userRepo, db: pool}
+	users := service.NewUserContactFetcher(repository.NewUserRepository(), pool)
 
 	client := asynq.NewClient(config.RedisOpt())
 
