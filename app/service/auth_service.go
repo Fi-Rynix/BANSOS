@@ -57,6 +57,17 @@ func authError(err error) error {
 	return helper.Internal(err)
 }
 
+// RegisterAccount godoc
+// @Summary Registrasi akun baru (Peserta)
+// @Description Mendaftarkan akun dengan role peserta. Endpoint publik tanpa login.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param body body model.RegisterRequest true "Nama, email, dan password"
+// @Success 201 {object} model.WebResponse{data=model.User}
+// @Failure 409 {object} model.ErrorResponse "email sudah dipakai"
+// @Failure 422 {object} model.ErrorResponse
+// @Router /auth/register [post]
 // Register mendaftarkan akun baru. Role selalu peserta, hanya admin yang bisa
 // menaikkan role lewat endpoint kelola pengguna.
 func (s *AuthService) Register(c *fiber.Ctx) error {
@@ -92,6 +103,19 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 	return helper.Created(c, "pendaftaran berhasil", created, "/api/v1/admin/users/"+strconv.Itoa(created.ID))
 }
 
+// LoginAccount godoc
+// @Summary Login dan terbitkan token
+// @Description Menukar email dan password dengan access token dan refresh token. Dibatasi rate limit.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param body body model.LoginRequest true "Email dan password"
+// @Success 200 {object} model.WebResponse{data=model.TokenPair}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse "akun dinonaktifkan"
+// @Failure 422 {object} model.ErrorResponse
+// @Failure 429 {object} model.ErrorResponse
+// @Router /auth/login [post]
 func (s *AuthService) Login(c *fiber.Ctx) error {
 	var req model.LoginRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -124,6 +148,17 @@ func (s *AuthService) Login(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "login berhasil", pair)
 }
 
+// RefreshToken godoc
+// @Summary Perbarui access token
+// @Description Merotasi refresh token: token lama dicabut, pasangan baru diterbitkan dalam satu transaksi.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param body body model.RefreshRequest true "Refresh token"
+// @Success 200 {object} model.WebResponse{data=model.TokenPair}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse "akun dinonaktifkan"
+// @Router /auth/refresh [post]
 // Refresh merotasi refresh token: token lama dicabut, pasangan baru diterbitkan
 // di dalam satu transaksi supaya kegagalan penerbitan tidak mematikan sesi.
 func (s *AuthService) Refresh(c *fiber.Ctx) error {
@@ -168,6 +203,15 @@ func (s *AuthService) Refresh(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "token berhasil diperbarui", pair)
 }
 
+// LogoutAccount godoc
+// @Summary Logout
+// @Description Mencabut refresh token. Access token yang sudah terbit tetap berlaku sampai kedaluwarsa.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param body body model.RefreshRequest false "Refresh token yang dicabut"
+// @Success 200 {object} model.WebResponse
+// @Router /auth/logout [post]
 // Logout mencabut refresh token. Access token yang sudah terbit tetap berlaku
 // sampai masa berlakunya habis.
 func (s *AuthService) Logout(c *fiber.Ctx) error {
@@ -190,6 +234,15 @@ func (s *AuthService) Logout(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "logout berhasil", nil)
 }
 
+// Me godoc
+// @Summary Profil pengguna dari token
+// @Description Mengembalikan identitas user dan role yang tersimpan di access token.
+// @Tags auth
+// @Produce json
+// @Success 200 {object} model.WebResponse{data=model.User}
+// @Failure 401 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /auth/me [get]
 func (s *AuthService) Me(c *fiber.Ctx) error {
 	authUser, ok := helper.CurrentUser(c)
 	if !ok {
