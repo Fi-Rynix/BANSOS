@@ -83,6 +83,8 @@ type UpsertContentRequest struct {
 	Chapters []model.Chapter `json:"chapters" validate:"required,min=1,dive"`
 }
 
+// duplicateLessonSlug mengembalikan slug pertama yang muncul lebih dari sekali,
+// karena progres menghitung persen dan status selesai berdasarkan slug.
 func duplicateLessonSlug(chapters []model.Chapter) string {
 	seen := make(map[string]struct{})
 	for _, ch := range chapters {
