@@ -247,6 +247,21 @@ func mustUser(c *fiber.Ctx) (model.AuthUser, error) {
 	return user, nil
 }
 
+// CreateClaim godoc
+// @Summary War slot: klaim kursi di batch (Peserta)
+// @Description Mengamankan slot secara atomik. Bila kuota penuh, klaim tetap dibuat dengan status waitlisted.
+// @Tags claims
+// @Accept json
+// @Produce json
+// @Param body body model.CreateClaimRequest true "ID batch yang dibuka"
+// @Success 201 {object} model.WebResponse{data=model.Claim}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /claims [post]
 func (s *ClaimService) Create(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
@@ -274,6 +289,21 @@ func (s *ClaimService) Create(c *fiber.Ctx) error {
 	return helper.Created(c, message, claim, "/api/v1/claims/"+strconv.Itoa(claim.ID))
 }
 
+// CancelClaim godoc
+// @Summary Membatalkan klaim sendiri (Peserta)
+// @Description Membatalkan klaim pending atau waitlisted milik sendiri. Slot yang dilepas otomatis dipakai antrean terdepan.
+// @Tags claims
+// @Accept json
+// @Produce json
+// @Param id path int true "ID klaim"
+// @Param body body model.CancelClaimRequest false "Catatan pembatalan"
+// @Success 200 {object} model.WebResponse{data=model.Claim}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /claims/{id}/cancel [post]
 func (s *ClaimService) Cancel(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
@@ -303,6 +333,22 @@ func (s *ClaimService) Cancel(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "klaim dibatalkan", claim)
 }
 
+// VerifyClaim godoc
+// @Summary Mengubah status klaim (Pengelola)
+// @Description Menyetujui, menolak, atau memindahkan klaim ke daftar tunggu. Penolakan memicu promosi antrean, persetujuan menerbitkan event claim.approved.
+// @Tags claims
+// @Accept json
+// @Produce json
+// @Param id path int true "ID klaim"
+// @Param body body model.VerifyClaimRequest true "Status tujuan dan catatan"
+// @Success 200 {object} model.WebResponse{data=model.Claim}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /claims/{id}/status [patch]
 func (s *ClaimService) Verify(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
@@ -354,6 +400,18 @@ func (s *ClaimService) findVisible(c *fiber.Ctx, ctx context.Context) (*model.Cl
 	return claim, nil
 }
 
+// GetClaim godoc
+// @Summary Detail klaim
+// @Description Peserta hanya melihat klaim miliknya, klaim orang lain dijawab 404. Pemegang claim:read:any melihat semua klaim.
+// @Tags claims
+// @Produce json
+// @Param id path int true "ID klaim"
+// @Success 200 {object} model.WebResponse{data=model.Claim}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /claims/{id} [get]
 func (s *ClaimService) Get(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -365,6 +423,18 @@ func (s *ClaimService) Get(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "detail klaim", claim)
 }
 
+// ClaimLogs godoc
+// @Summary Log perubahan status klaim
+// @Description Riwayat transisi status sebuah klaim, dengan aturan akses yang sama dengan detail klaim.
+// @Tags claims
+// @Produce json
+// @Param id path int true "ID klaim"
+// @Success 200 {object} model.WebResponse{data=[]model.ClaimLog}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /claims/{id}/logs [get]
 func (s *ClaimService) Logs(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -395,6 +465,20 @@ func parseClaimQuery(c *fiber.Ctx) (model.ClaimListFilter, error) {
 	return model.ClaimListFilter{Status: q.Status, Limit: helper.NormalizeLimit(q.Limit), Cursor: cursor}, nil
 }
 
+// MyClaims godoc
+// @Summary Riwayat klaim peserta
+// @Description Daftar klaim milik user yang login beserta modul dan jadwal batch, dengan cursor pagination.
+// @Tags claims
+// @Produce json
+// @Param status query string false "Filter status" Enums(pending, approved, rejected, cancelled, expired, waitlisted)
+// @Param limit query int false "Jumlah baris, 1 sampai 100"
+// @Param cursor query string false "Cursor dari meta halaman sebelumnya"
+// @Success 200 {object} model.WebResponse{data=[]model.ClaimDetail}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /me/claims [get]
 func (s *ClaimService) MyHistory(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
@@ -419,6 +503,22 @@ func (s *ClaimService) MyHistory(c *fiber.Ctx) error {
 	return helper.SuccessCursor(c, "riwayat klaim", page, &meta)
 }
 
+// BatchClaims godoc
+// @Summary Daftar klaim pada batch (Pengelola)
+// @Description Daftar klaim di satu batch untuk diverifikasi, dengan cursor pagination.
+// @Tags claims
+// @Produce json
+// @Param id path int true "ID batch"
+// @Param status query string false "Filter status" Enums(pending, approved, rejected, cancelled, expired, waitlisted)
+// @Param limit query int false "Jumlah baris, 1 sampai 100"
+// @Param cursor query string false "Cursor dari meta halaman sebelumnya"
+// @Success 200 {object} model.WebResponse{data=[]model.Claim}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /batches/{id}/claims [get]
 func (s *ClaimService) ListByBatch(c *fiber.Ctx) error {
 	batchID, ok := helper.ParamID(c)
 	if !ok {
