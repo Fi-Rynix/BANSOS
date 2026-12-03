@@ -61,6 +61,10 @@ type UpdateRoleRequest struct {
 	Role string `json:"role" validate:"required,oneof=admin pengelola peserta"`
 }
 
+type UpdateNameRequest struct {
+	Name string `json:"name" validate:"required,min=3,max=100"`
+}
+
 type SetActiveRequest struct {
 	IsActive *bool `json:"is_active" validate:"required"`
 }
