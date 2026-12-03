@@ -1,0 +1,338 @@
+basePath: /api/v1
+definitions:
+  model.Certificate:
+    properties:
+      claim_id:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: integer
+      issued_at:
+        type: string
+      module_id:
+        type: integer
+      revoked_at:
+        type: string
+      serial:
+        type: string
+      status:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  model.CertificateIssueRequest:
+    properties:
+      claim_id:
+        minimum: 1
+        type: integer
+    required:
+    - claim_id
+    type: object
+  model.CertificateResponse:
+    properties:
+      issued_at:
+        type: string
+      module:
+        type: string
+      serial:
+        type: string
+      status:
+        type: string
+      user_name:
+        type: string
+    type: object
+  model.Chapter:
+    properties:
+      lessons:
+        items:
+          $ref: '#/definitions/model.Lesson'
+        type: array
+      title:
+        type: string
+    required:
+    - title
+    type: object
+  model.ErrorResponse:
+    properties:
+      code:
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+      request_id:
+        type: string
+      success:
+        type: boolean
+    type: object
+  model.Lesson:
+    properties:
+      body:
+        type: string
+      slug:
+        maxLength: 100
+        type: string
+      title:
+        type: string
+    required:
+    - body
+    - slug
+    - title
+    type: object
+  model.ModuleContent:
+    properties:
+      chapters:
+        items:
+          $ref: '#/definitions/model.Chapter'
+        type: array
+      created_at:
+        type: string
+      id:
+        type: string
+      module_id:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  model.WebResponse:
+    properties:
+      code:
+        type: string
+      data: {}
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+      meta: {}
+      request_id:
+        type: string
+      success:
+        type: boolean
+    type: object
+  service.UpsertContentRequest:
+    properties:
+      chapters:
+        items:
+          $ref: '#/definitions/model.Chapter'
+        minItems: 1
+        type: array
+      title:
+        maxLength: 150
+        minLength: 3
+        type: string
+    required:
+    - chapters
+    - title
+    type: object
+info:
+  contact: {}
+  description: |-
+    Sistem distribusi modul pembelajaran IT bersertifikat dengan kuota terbatas (war slot).
+    Seluruh endpoint selain /auth dan /certificates/verify memerlukan access token.
+  title: API BANSOS
+  version: "1.0"
+paths:
+  /certificates:
+    post:
+      consumes:
+      - application/json
+      description: Memvalidasi klaim dan progres, lalu menerbitkan serial unik. Memicu
+        event email ke outbox.
+      parameters:
+      - description: ID Klaim yang disetujui
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CertificateIssueRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Certificate'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Menerbitkan sertifikat (Pengelola)
+      tags:
+      - certificates
+  /certificates/{id}/revoke:
+    patch:
+      description: Mengubah status sertifikat menjadi revoked.
+      parameters:
+      - description: ID Sertifikat
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Certificate'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mencabut sertifikat (Pengelola)
+      tags:
+      - certificates
+  /certificates/mine:
+    get:
+      description: Melihat semua sertifikat yang dimiliki user yang sedang login.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Certificate'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Daftar sertifikat peserta
+      tags:
+      - certificates
+  /certificates/verify/{serial}:
+    get:
+      description: Endpoint publik tanpa login untuk mengecek keaslian serial.
+      parameters:
+      - description: Nomor Serial Sertifikat
+        in: path
+        name: serial
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.CertificateResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Verifikasi sertifikat publik
+      tags:
+      - certificates
+  /modules/{id}/content:
+    get:
+      description: Mengambil konten berdasarkan ID modul. Modul nonaktif hanya bisa
+        diakses pemegang content:manage.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ModuleContent'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mendapatkan konten modul
+      tags:
+      - contents
+    put:
+      consumes:
+      - application/json
+      description: Membuat atau memperbarui konten modul di MongoDB.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Konten modul
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.UpsertContentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ModuleContent'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Menyimpan konten modul
+      tags:
+      - contents
+securityDefinitions:
+  BearerAuth:
+    description: 'Isi dengan: Bearer <access_token>'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
