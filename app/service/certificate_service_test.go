@@ -401,3 +401,71 @@ func TestCertificateHTTP_RevokeAndVerify(t *testing.T) {
 		}
 	})
 }
+func TestCertificateHTTP_IssueMissingProgressOrContent(t *testing.T) {
+	newSvc := func(progressErr, contentErr error) *CertificateService {
+		return &CertificateService{
+			tx: &stubTxRunner{},
+			claimRepo: &stubClaimRepo{
+				findByIDUpdateFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Claim, error) {
+					return &model.Claim{ID: 50, UserID: 7, BatchID: 8, Status: model.ClaimApproved}, nil
+				},
+			},
+			batchRepo: &stubBatchRepo{
+				findByIDFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Batch, error) {
+					return &model.Batch{ID: 8, ModuleID: 11}, nil
+				},
+			},
+			moduleRepo: &stubModuleRepo{
+				findByIDForShareFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Module, error) {
+					return &model.Module{ID: 11, Code: "GO-ADV", Title: "Go Lanjut"}, nil
+				},
+			},
+			progressRepo: &stubProgressRepo{
+				getFn: func(ctx context.Context, userID, moduleID int) (*model.Progress, error) {
+					if progressErr != nil {
+						return nil, progressErr
+					}
+					return &model.Progress{CompletedLessons: []string{"l1"}}, nil
+				},
+			},
+			contentRepo: &stubContentRepo{
+				getByModuleIDFn: func(ctx context.Context, moduleID int) (*model.ModuleContent, error) {
+					if contentErr != nil {
+						return nil, contentErr
+					}
+					return &model.ModuleContent{Chapters: []model.Chapter{
+						{Title: "Bab 1", Lessons: []model.Lesson{{Slug: "l1", Title: "Pelajaran 1"}}},
+					}}, nil
+				},
+			},
+		}
+	}
+
+	tests := []struct {
+		name        string
+		progressErr error
+		contentErr  error
+	}{
+		{name: "peserta belum punya progres", progressErr: repository.ErrProgressNotFound},
+		{name: "modul belum punya konten", contentErr: repository.ErrContentNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := newTestApp()
+			app.Post("/certificates", newSvc(tt.progressErr, tt.contentErr).Issue)
+
+			body, _ := json.Marshal(map[string]int{"claim_id": 50})
+			req := httptest.NewRequest(http.MethodPost, "/certificates", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+
+			resp, err := app.Test(req)
+			if err != nil {
+				t.Fatalf("app.Test error: %v", err)
+			}
+			if resp.StatusCode != http.StatusConflict {
+				t.Fatalf("expected 409, got %d", resp.StatusCode)
+			}
+		})
+	}
+}
