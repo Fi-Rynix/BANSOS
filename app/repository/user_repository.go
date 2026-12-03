@@ -22,6 +22,7 @@ type UserRepository interface {
 	FindByID(ctx context.Context, db DBTX, id int) (*model.User, error)
 	FindByEmail(ctx context.Context, db DBTX, email string) (*model.User, error)
 	SetActive(ctx context.Context, db DBTX, id int, active bool) (*model.User, error)
+	UpdateName(ctx context.Context, db DBTX, id int, name string) (*model.User, error)
 	UpdateRole(ctx context.Context, db DBTX, id int, role string) (*model.User, error)
 	List(ctx context.Context, db DBTX, filter model.UserListFilter) ([]model.User, error)
 }
@@ -76,6 +77,14 @@ func (r *userRepository) UpdateRole(ctx context.Context, db DBTX, id int, role s
 		UPDATE users AS u SET role = $2, updated_at = now()
 		WHERE u.id = $1
 		RETURNING `+userColumns, id, role)
+	return scanUser(row)
+}
+
+func (r *userRepository) UpdateName(ctx context.Context, db DBTX, id int, name string) (*model.User, error) {
+	row := db.QueryRow(ctx, `
+		UPDATE users AS u SET name = $2, updated_at = now()
+		WHERE u.id = $1
+		RETURNING `+userColumns, id, name)
 	return scanUser(row)
 }
 

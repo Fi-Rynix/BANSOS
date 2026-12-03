@@ -147,6 +147,29 @@ func ValidateUpdateRole(req model.UpdateRoleRequest) map[string]string {
 	return nil
 }
 
+func ValidateUpdateName(req model.UpdateNameRequest) map[string]string {
+	errs := map[string]string{}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		errs["name"] = "wajib diisi"
+	} else if len(name) < 3 {
+		errs["name"] = "minimal 3 karakter"
+	} else if len(name) > 100 {
+		errs["name"] = "maksimal 100 karakter"
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	return nil
+}
+
+func ValidateSetActive(req model.SetActiveRequest) map[string]string {
+	if req.IsActive == nil {
+		return map[string]string{"is_active": "wajib diisi"}
+	}
+	return nil
+}
+
 func isValidEmail(email string) bool {
 	if strings.ContainsAny(email, " \t\n\r") {
 		return false

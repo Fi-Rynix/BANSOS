@@ -47,6 +47,8 @@ func Register(app *fiber.App, deps Dependencies) {
 	users.Get("/", deps.UserService.List)
 	users.Get("/:id", deps.UserService.Get)
 	users.Patch("/:id/role", middleware.RequireJSON, deps.UserService.UpdateRole)
+	users.Patch("/:id/name", middleware.RequireJSON, deps.UserService.UpdateName)
+	users.Patch("/:id/active", middleware.RequireJSON, deps.UserService.SetActive)
 
 	moduleRepo := repository.NewModuleRepository()
 	moduleService := service.NewModuleService(deps.Pool, moduleRepo, perms)
