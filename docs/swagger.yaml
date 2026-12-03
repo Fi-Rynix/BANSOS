@@ -1,5 +1,26 @@
 basePath: /api/v1
 definitions:
+  model.Batch:
+    properties:
+      allocated:
+        type: integer
+      closes_at:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: integer
+      module_id:
+        type: integer
+      opens_at:
+        type: string
+      quota:
+        type: integer
+      remaining:
+        type: integer
+      status:
+        type: string
+    type: object
   model.Certificate:
     properties:
       claim_id:
@@ -42,6 +63,18 @@ definitions:
       user_name:
         type: string
     type: object
+  model.ChangeBatchStatusRequest:
+    properties:
+      status:
+        enum:
+        - draft
+        - scheduled
+        - open
+        - closed
+        type: string
+    required:
+    - status
+    type: object
   model.Chapter:
     properties:
       lessons:
@@ -51,6 +84,50 @@ definitions:
       title:
         type: string
     required:
+    - title
+    type: object
+  model.CreateBatchRequest:
+    properties:
+      closes_at:
+        type: string
+      opens_at:
+        type: string
+      quota:
+        maximum: 100000
+        minimum: 1
+        type: integer
+    required:
+    - closes_at
+    - opens_at
+    - quota
+    type: object
+  model.CreateModuleRequest:
+    properties:
+      category:
+        maxLength: 50
+        minLength: 2
+        type: string
+      code:
+        maxLength: 30
+        minLength: 2
+        type: string
+      description:
+        maxLength: 2000
+        type: string
+      level:
+        enum:
+        - beginner
+        - intermediate
+        - advanced
+        type: string
+      title:
+        maxLength: 150
+        minLength: 3
+        type: string
+    required:
+    - category
+    - code
+    - level
     - title
     type: object
   model.ErrorResponse:
@@ -82,6 +159,32 @@ definitions:
     - slug
     - title
     type: object
+  model.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    type: object
+  model.Module:
+    properties:
+      category:
+        type: string
+      code:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      is_active:
+        type: boolean
+      level:
+        type: string
+      title:
+        type: string
+    type: object
   model.ModuleContent:
     properties:
       chapters:
@@ -97,6 +200,120 @@ definitions:
       title:
         type: string
       updated_at:
+        type: string
+    type: object
+  model.RefreshRequest:
+    properties:
+      refresh_token:
+        type: string
+    type: object
+  model.RegisterRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        type: string
+    type: object
+  model.SetActiveRequest:
+    properties:
+      is_active:
+        type: boolean
+    required:
+    - is_active
+    type: object
+  model.TokenPair:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        type: integer
+      refresh_token:
+        type: string
+      token_type:
+        type: string
+    type: object
+  model.UpdateBatchRequest:
+    properties:
+      closes_at:
+        type: string
+      opens_at:
+        type: string
+      quota:
+        maximum: 100000
+        minimum: 1
+        type: integer
+    required:
+    - closes_at
+    - opens_at
+    - quota
+    type: object
+  model.UpdateModuleRequest:
+    properties:
+      category:
+        maxLength: 50
+        minLength: 2
+        type: string
+      code:
+        maxLength: 30
+        minLength: 2
+        type: string
+      description:
+        maxLength: 2000
+        type: string
+      is_active:
+        type: boolean
+      level:
+        enum:
+        - beginner
+        - intermediate
+        - advanced
+        type: string
+      title:
+        maxLength: 150
+        minLength: 3
+        type: string
+    required:
+    - category
+    - code
+    - is_active
+    - level
+    - title
+    type: object
+  model.UpdateNameRequest:
+    properties:
+      name:
+        maxLength: 100
+        minLength: 3
+        type: string
+    required:
+    - name
+    type: object
+  model.UpdateRoleRequest:
+    properties:
+      role:
+        enum:
+        - admin
+        - pengelola
+        - peserta
+        type: string
+    required:
+    - role
+    type: object
+  model.User:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: integer
+      is_active:
+        type: boolean
+      name:
+        type: string
+      role:
         type: string
     type: object
   model.WebResponse:
@@ -139,6 +356,595 @@ info:
   title: API BANSOS
   version: "1.0"
 paths:
+  /admin/users:
+    get:
+      description: Daftar seluruh pengguna dengan filter role dan pencarian nama atau
+        email, memakai cursor pagination.
+      parameters:
+      - description: Filter role
+        enum:
+        - admin
+        - pengelola
+        - peserta
+        in: query
+        name: role
+        type: string
+      - description: Cari nama atau email
+        in: query
+        name: search
+        type: string
+      - description: Jumlah baris, 1 sampai 100
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor dari meta halaman sebelumnya
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.User'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar pengguna (Admin)
+      tags:
+      - users
+  /admin/users/{id}:
+    get:
+      description: Detail satu pengguna berdasarkan id.
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail pengguna (Admin)
+      tags:
+      - users
+  /admin/users/{id}/active:
+    patch:
+      consumes:
+      - application/json
+      description: Mengubah status aktif akun. Saat dinonaktifkan, semua refresh token
+        pengguna dicabut.
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status aktif
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetActiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Aktifkan atau nonaktifkan akun (Admin)
+      tags:
+      - users
+  /admin/users/{id}/name:
+    patch:
+      consumes:
+      - application/json
+      description: Mengubah nama tampilan pengguna.
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Nama baru
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateNameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah nama pengguna (Admin)
+      tags:
+      - users
+  /admin/users/{id}/role:
+    patch:
+      consumes:
+      - application/json
+      description: Mengubah role pengguna dan mencabut semua refresh token miliknya
+        supaya sesi lama tidak memakai permission lama.
+      parameters:
+      - description: ID pengguna
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Role tujuan
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah role pengguna (Admin)
+      tags:
+      - users
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Menukar email dan password dengan access token dan refresh token.
+        Dibatasi rate limit.
+      parameters:
+      - description: Email dan password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TokenPair'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: akun dinonaktifkan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Login dan terbitkan token
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: Mencabut refresh token. Access token yang sudah terbit tetap berlaku
+        sampai kedaluwarsa.
+      parameters:
+      - description: Refresh token yang dicabut
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/model.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.WebResponse'
+      summary: Logout
+      tags:
+      - auth
+  /auth/me:
+    get:
+      description: Mengembalikan identitas user dan role yang tersimpan di access
+        token.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Profil pengguna dari token
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: 'Merotasi refresh token: token lama dicabut, pasangan baru diterbitkan
+        dalam satu transaksi.'
+      parameters:
+      - description: Refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TokenPair'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: akun dinonaktifkan
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Perbarui access token
+      tags:
+      - auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Mendaftarkan akun dengan role peserta. Endpoint publik tanpa login.
+      parameters:
+      - description: Nama, email, dan password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "409":
+          description: email sudah dipakai
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Registrasi akun baru (Peserta)
+      tags:
+      - auth
+  /batches/{id}:
+    delete:
+      description: Menghapus batch draft. Batch yang pernah dijadwalkan cukup ditutup
+        supaya riwayat klaim tetap utuh.
+      parameters:
+      - description: ID batch
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: tanpa body
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus batch (Admin)
+      tags:
+      - batches
+    get:
+      description: Detail satu batch. Batch draft dan closed dijawab 404 untuk peserta.
+      parameters:
+      - description: ID batch
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Batch'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail batch
+      tags:
+      - batches
+    put:
+      consumes:
+      - application/json
+      description: Memperbarui kuota dan jadwal batch. Batch yang sudah terbuka atau
+        tertutup tidak bisa diubah.
+      parameters:
+      - description: ID batch
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Kuota dan jadwal
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Batch'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah batch (Admin)
+      tags:
+      - batches
+  /batches/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Mengubah status batch mengikuti alur draft, scheduled, open, closed.
+      parameters:
+      - description: ID batch
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status tujuan
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ChangeBatchStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Batch'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah status batch (Admin)
+      tags:
+      - batches
   /certificates:
     post:
       consumes:
@@ -261,6 +1067,335 @@ paths:
       summary: Verifikasi sertifikat publik
       tags:
       - certificates
+  /modules:
+    get:
+      description: Daftar modul dengan filter category, level, dan status, memakai
+        cursor pagination. Peserta hanya melihat modul aktif.
+      parameters:
+      - description: Filter kategori
+        in: query
+        name: category
+        type: string
+      - description: Filter level
+        enum:
+        - beginner
+        - intermediate
+        - advanced
+        in: query
+        name: level
+        type: string
+      - description: Filter status, all dan inactive hanya untuk pengelola
+        enum:
+        - active
+        - inactive
+        - all
+        in: query
+        name: status
+        type: string
+      - description: Jumlah baris, 1 sampai 100
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor dari meta halaman sebelumnya
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Module'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Katalog modul
+      tags:
+      - modules
+    post:
+      consumes:
+      - application/json
+      description: Membuat modul baru. Kode modul harus unik.
+      parameters:
+      - description: Data modul
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateModuleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Module'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: kode modul sudah dipakai
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambah modul (Admin)
+      tags:
+      - modules
+  /modules/{id}:
+    delete:
+      description: Menonaktifkan modul (soft delete) karena batch, klaim, dan sertifikat
+        lama masih merujuk ke modul ini.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: tanpa body
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Nonaktifkan modul (Admin)
+      tags:
+      - modules
+    get:
+      description: Detail satu modul. Modul nonaktif dijawab 404 untuk peserta.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Module'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail modul
+      tags:
+      - modules
+    put:
+      consumes:
+      - application/json
+      description: Memperbarui modul. Menonaktifkan modul ditolak bila masih ada batch
+        terjadwal atau terbuka.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Data modul
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateModuleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Module'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah modul (Admin)
+      tags:
+      - modules
+  /modules/{id}/batches:
+    get:
+      description: Daftar batch milik satu modul. Batch nonaktif hanya tampil untuk
+        pengelola.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Batch'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar batch modul
+      tags:
+      - batches
+    post:
+      consumes:
+      - application/json
+      description: Membuat batch baru sebagai draft. Modul harus aktif.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Kuota dan jadwal
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Batch'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambah batch kuota (Admin)
+      tags:
+      - batches
   /modules/{id}/content:
     get:
       description: Mengambil konten berdasarkan ID modul. Modul nonaktif hanya bisa
