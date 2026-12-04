@@ -74,7 +74,7 @@ func (r *certificateRepository) FindByUserID(ctx context.Context, db DBTX, userI
 	}
 	defer rows.Close()
 
-	var result []model.Certificate
+	result := []model.Certificate{}
 	for rows.Next() {
 		c, err := scanCert(rows)
 		if err != nil {
