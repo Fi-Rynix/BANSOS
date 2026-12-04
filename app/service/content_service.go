@@ -78,9 +78,23 @@ func (s *ContentService) Get(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "konten modul", content)
 }
 
+type UpsertQuestionRequest struct {
+	ID      string   `json:"id" validate:"required"`
+	Text    string   `json:"text" validate:"required"`
+	Options []string `json:"options" validate:"required,min=2,dive,required"`
+	Answer  int      `json:"answer" validate:"min=0"`
+}
+
+type UpsertQuizRequest struct {
+	Slug      string                  `json:"slug" validate:"required"`
+	Title     string                  `json:"title" validate:"required"`
+	Questions []UpsertQuestionRequest `json:"questions" validate:"required,min=1,dive"`
+}
+
 type UpsertContentRequest struct {
-	Title    string          `json:"title" validate:"required,min=3,max=150"`
-	Chapters []model.Chapter `json:"chapters" validate:"required,min=1,dive"`
+	Title    string              `json:"title" validate:"required,min=3,max=150"`
+	Chapters []model.Chapter     `json:"chapters" validate:"required,min=1,dive"`
+	Quizzes  []UpsertQuizRequest `json:"quizzes" validate:"omitempty,dive"`
 }
 
 // duplicateLessonSlug mengembalikan slug pertama yang muncul lebih dari sekali,
@@ -133,6 +147,34 @@ func (s *ContentService) Upsert(c *fiber.Ctx) error {
 		return helper.Validation(map[string]string{"chapters": "slug lesson ganda: " + dup})
 	}
 
+	// Konversi DTO request -> model domain.
+	// DTO terpisah diperlukan agar field `answer` (int) pada question terbaca
+	// dengan benar oleh BodyParser (bukan menggunakan model.Quiz/Question langsung).
+	quizzes := make([]model.Quiz, 0, len(req.Quizzes))
+	for _, qz := range req.Quizzes {
+		questions := make([]model.Question, 0, len(qz.Questions))
+		for _, qs := range qz.Questions {
+			questions = append(questions, model.Question{
+				ID:      qs.ID,
+				Text:    qs.Text,
+				Options: qs.Options,
+				Answer:  qs.Answer,
+			})
+		}
+		quizzes = append(quizzes, model.Quiz{
+			Slug:      qz.Slug,
+			Title:     qz.Title,
+			Questions: questions,
+		})
+	}
+
+	// Validasi semantik kuis (mis. answer harus berada dalam range options,
+	// slug kuis tidak boleh duplikat, dll). Diletakkan setelah konversi
+	// sehingga nilai `Answer` yang sudah tervalidasi tipe-nya bisa dipakai.
+	if fieldErrs := ValidateModuleQuizzes(quizzes); fieldErrs != nil {
+		return helper.Validation(fieldErrs)
+	}
+
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
 
@@ -147,6 +189,7 @@ func (s *ContentService) Upsert(c *fiber.Ctx) error {
 		ModuleID: id,
 		Title:    req.Title,
 		Chapters: req.Chapters,
+		Quizzes:  quizzes,
 	}
 
 	saved, err := s.contentRepo.Upsert(ctx, content)
