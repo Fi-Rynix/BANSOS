@@ -33,6 +33,7 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 
 	outboxRepo := repository.NewOutboxRepository(pool)
 	notifRepo := repository.NewNotificationRepository(pool)
+	expiryRepo := repository.NewExpiryRepository()
 	txManager := repository.NewTxManager(pool)
 	users := service.NewUserContactFetcher(repository.NewUserRepository(), pool)
 
@@ -48,15 +49,31 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 		users,
 		notifRepo, txManager, mailer, logger,
 	)
+	expiryWorker := service.NewExpiryWorker(txManager, expiryRepo, logger)
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(model.TaskSendNotification, worker.HandleSend)
+	mux.HandleFunc(service.TaskExpireBatch, expiryWorker.HandleExpireBatch)
 
 	srv := config.NewWorkerServer(logger)
 	if err := srv.Start(mux); err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("menyalakan worker: %w", err)
 	}
+
+	scheduler := asynq.NewScheduler(config.RedisOpt(), &asynq.SchedulerOpts{})
+	entryID, err := scheduler.Register("@every 1m", asynq.NewTask(service.TaskExpireBatch, nil))
+	if err != nil {
+		srv.Shutdown()
+		_ = client.Close()
+		return nil, fmt.Errorf("mendaftarkan scheduler: %w", err)
+	}
+	if err := scheduler.Start(); err != nil {
+		srv.Shutdown()
+		_ = client.Close()
+		return nil, fmt.Errorf("menyalakan scheduler: %w", err)
+	}
+	logger.Info("scheduler berjalan", slog.String("entry_id", entryID))
 
 	workerCtx, cancelWorker := context.WithCancel(ctx)
 
@@ -69,6 +86,19 @@ func startWorker(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool) (
 	logger.Info("worker berjalan")
 
 	return sync.OnceFunc(func() {
+		schedulerDone := make(chan struct{})
+		go func() {
+			scheduler.Shutdown()
+			close(schedulerDone)
+		}()
+		select {
+		case <-schedulerDone:
+			logger.Info("scheduler berhenti")
+		case <-time.After(relayShutdownTimeout):
+			logger.Warn("scheduler tidak berhenti tepat waktu",
+				slog.Duration("timeout", relayShutdownTimeout))
+		}
+
 		cancelWorker()
 		select {
 		case <-relayDone:
