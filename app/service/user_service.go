@@ -39,6 +39,21 @@ func userError(err error) error {
 	return helper.Internal(err)
 }
 
+// ListUsers godoc
+// @Summary Daftar pengguna (Admin)
+// @Description Daftar seluruh pengguna dengan filter role dan pencarian nama atau email, memakai cursor pagination.
+// @Tags users
+// @Produce json
+// @Param role query string false "Filter role" Enums(admin, pengelola, peserta)
+// @Param search query string false "Cari nama atau email"
+// @Param limit query int false "Jumlah baris, 1 sampai 100"
+// @Param cursor query string false "Cursor dari meta halaman sebelumnya"
+// @Success 200 {object} model.WebResponse{data=[]model.User}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /admin/users [get]
 func (s *UserService) List(c *fiber.Ctx) error {
 	var q model.UserListQuery
 	if err := c.QueryParser(&q); err != nil {
@@ -73,6 +88,18 @@ func (s *UserService) List(c *fiber.Ctx) error {
 	return helper.SuccessCursor(c, "daftar pengguna", page, &meta)
 }
 
+// GetUser godoc
+// @Summary Detail pengguna (Admin)
+// @Description Detail satu pengguna berdasarkan id.
+// @Tags users
+// @Produce json
+// @Param id path int true "ID pengguna"
+// @Success 200 {object} model.WebResponse{data=model.User}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /admin/users/{id} [get]
 func (s *UserService) Get(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -89,6 +116,21 @@ func (s *UserService) Get(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "detail pengguna", user)
 }
 
+// UpdateUserRole godoc
+// @Summary Ubah role pengguna (Admin)
+// @Description Mengubah role pengguna dan mencabut semua refresh token miliknya supaya sesi lama tidak memakai permission lama.
+// @Tags users
+// @Accept json
+// @Produce json
+// @Param id path int true "ID pengguna"
+// @Param body body model.UpdateRoleRequest true "Role tujuan"
+// @Success 200 {object} model.WebResponse{data=model.User}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /admin/users/{id}/role [patch]
 // UpdateRole mengubah role pengguna. Semua refresh token pengguna dicabut supaya
 // sesi lama tidak terus memakai permission role sebelumnya.
 func (s *UserService) UpdateRole(c *fiber.Ctx) error {
@@ -124,6 +166,21 @@ func (s *UserService) UpdateRole(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "role pengguna menjadi "+updated.Role, updated)
 }
 
+// UpdateUserName godoc
+// @Summary Ubah nama pengguna (Admin)
+// @Description Mengubah nama tampilan pengguna.
+// @Tags users
+// @Accept json
+// @Produce json
+// @Param id path int true "ID pengguna"
+// @Param body body model.UpdateNameRequest true "Nama baru"
+// @Success 200 {object} model.WebResponse{data=model.User}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /admin/users/{id}/name [patch]
 // UpdateName mengubah nama tampilan pengguna.
 func (s *UserService) UpdateName(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
@@ -150,6 +207,21 @@ func (s *UserService) UpdateName(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "nama pengguna berhasil diubah", updated)
 }
 
+// SetUserActive godoc
+// @Summary Aktifkan atau nonaktifkan akun (Admin)
+// @Description Mengubah status aktif akun. Saat dinonaktifkan, semua refresh token pengguna dicabut.
+// @Tags users
+// @Accept json
+// @Produce json
+// @Param id path int true "ID pengguna"
+// @Param body body model.SetActiveRequest true "Status aktif"
+// @Success 200 {object} model.WebResponse{data=model.User}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /admin/users/{id}/active [patch]
 // SetActive mengaktifkan atau menonaktifkan akun. Saat dinonaktifkan, semua
 // refresh token pengguna dicabut supaya sesi lama tidak terus berjalan.
 func (s *UserService) SetActive(c *fiber.Ctx) error {

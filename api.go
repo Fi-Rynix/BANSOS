@@ -45,6 +45,7 @@ func startAPI(logger *slog.Logger, pool *pgxpool.Pool) *fiber.App {
 		Pool:          pool,
 		Mongo:         mongoClient,
 		MongoDatabase: config.GetEnv("MONGO_DATABASE", "bansos_backend"),
+		EnableSwagger: config.GetEnv("SWAGGER_ENABLED", "false") == "true",
 		AuthService:   service.NewAuthService(pool, userRepo, tokenRepo, jwtManager, refreshTTL),
 		UserService:   service.NewUserService(pool, userRepo, tokenRepo),
 		Permissions:   permissionSet,

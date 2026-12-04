@@ -49,6 +49,18 @@ func batchError(err error) error {
 	return helper.Internal(err)
 }
 
+// ListBatches godoc
+// @Summary Daftar batch modul
+// @Description Daftar batch milik satu modul. Batch nonaktif hanya tampil untuk pengelola.
+// @Tags batches
+// @Produce json
+// @Param id path int true "ID modul"
+// @Success 200 {object} model.WebResponse{data=[]model.Batch}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /modules/{id}/batches [get]
 func (s *BatchService) ListByModule(c *fiber.Ctx) error {
 	moduleID, ok := helper.ParamID(c)
 	if !ok {
@@ -73,6 +85,18 @@ func (s *BatchService) ListByModule(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "daftar batch modul "+m.Code, batches)
 }
 
+// GetBatch godoc
+// @Summary Detail batch
+// @Description Detail satu batch. Batch draft dan closed dijawab 404 untuk peserta.
+// @Tags batches
+// @Produce json
+// @Param id path int true "ID batch"
+// @Success 200 {object} model.WebResponse{data=model.Batch}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /batches/{id} [get]
 func (s *BatchService) Get(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -92,6 +116,22 @@ func (s *BatchService) Get(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "detail batch", b)
 }
 
+// CreateBatch godoc
+// @Summary Tambah batch kuota (Admin)
+// @Description Membuat batch baru sebagai draft. Modul harus aktif.
+// @Tags batches
+// @Accept json
+// @Produce json
+// @Param id path int true "ID modul"
+// @Param body body model.CreateBatchRequest true "Kuota dan jadwal"
+// @Success 201 {object} model.WebResponse{data=model.Batch}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /modules/{id}/batches [post]
 func (s *BatchService) Create(c *fiber.Ctx) error {
 	moduleID, ok := helper.ParamID(c)
 	if !ok {
@@ -130,6 +170,22 @@ func (s *BatchService) Create(c *fiber.Ctx) error {
 	return helper.Created(c, "batch berhasil dibuat sebagai draft", created, "/api/v1/batches/"+strconv.Itoa(created.ID))
 }
 
+// UpdateBatch godoc
+// @Summary Ubah batch (Admin)
+// @Description Memperbarui kuota dan jadwal batch. Batch yang sudah terbuka atau tertutup tidak bisa diubah.
+// @Tags batches
+// @Accept json
+// @Produce json
+// @Param id path int true "ID batch"
+// @Param body body model.UpdateBatchRequest true "Kuota dan jadwal"
+// @Success 200 {object} model.WebResponse{data=model.Batch}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /batches/{id} [put]
 func (s *BatchService) Update(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -174,6 +230,22 @@ func (s *BatchService) Update(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "batch berhasil diperbarui", updated)
 }
 
+// ChangeBatchStatus godoc
+// @Summary Ubah status batch (Admin)
+// @Description Mengubah status batch mengikuti alur draft, scheduled, open, closed.
+// @Tags batches
+// @Accept json
+// @Produce json
+// @Param id path int true "ID batch"
+// @Param body body model.ChangeBatchStatusRequest true "Status tujuan"
+// @Success 200 {object} model.WebResponse{data=model.Batch}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /batches/{id}/status [patch]
 func (s *BatchService) ChangeStatus(c *fiber.Ctx) error {
 	id, ok := helper.ParamID(c)
 	if !ok {
@@ -218,6 +290,19 @@ func (s *BatchService) ChangeStatus(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "status batch menjadi "+updated.Status, updated)
 }
 
+// DeleteBatch godoc
+// @Summary Hapus batch (Admin)
+// @Description Menghapus batch draft. Batch yang pernah dijadwalkan cukup ditutup supaya riwayat klaim tetap utuh.
+// @Tags batches
+// @Produce json
+// @Param id path int true "ID batch"
+// @Success 204 "tanpa body"
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 409 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /batches/{id} [delete]
 // Delete hanya untuk batch draft. Batch yang pernah dijadwalkan cukup ditutup
 // supaya riwayat klaim tetap utuh.
 func (s *BatchService) Delete(c *fiber.Ctx) error {

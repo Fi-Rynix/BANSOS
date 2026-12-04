@@ -13,8 +13,21 @@ import (
 
 	"bansos-backend/config"
 	"bansos-backend/database"
+
+	_ "bansos-backend/docs"
 )
 
+// Blok komentar di bawah adalah informasi UMUM dokumentasi API.
+//
+// @title                       API BANSOS
+// @version                     1.0
+// @description                 Sistem distribusi modul pembelajaran IT bersertifikat dengan kuota terbatas (war slot).
+// @description                 Seluruh endpoint selain /auth dan /certificates/verify memerlukan access token.
+// @BasePath                    /api/v1
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
+// @description                 Isi dengan: Bearer <access_token>
 func main() {
 	config.LoadEnv()
 	logger := config.NewLogger()
