@@ -112,12 +112,13 @@ func (s *CertificateService) Issue(c *fiber.Ctx) error {
 		if err != nil && !errors.Is(err, repository.ErrContentNotFound) {
 			return err
 		}
-		var lessons []string
+		var lessons, quizzes []string
 		if content != nil {
 			lessons = ModuleLessonSlugs(content)
+			quizzes = ModuleQuizSlugs(content)
 		}
 
-		if err := ValidateCertificateEligibility(claim, progress, lessons); err != nil {
+		if err := ValidateCertificateEligibility(claim, progress, lessons, quizzes); err != nil {
 			return err
 		}
 

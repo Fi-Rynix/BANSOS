@@ -52,9 +52,79 @@ func TestIsModuleCompleted(t *testing.T) {
 
 func TestSummarizeProgress(t *testing.T) {
 	p := model.Progress{UserID: 1, ModuleID: 2, CompletedLessons: []string{"intro", "fungsi", "variabel"}}
-	s := SummarizeProgress(p, sampleLessons)
-	if s.TotalLessons != 4 || s.Percent != 75 || s.Completed {
+	s := SummarizeProgress(p, sampleLessons, nil)
+	if s.TotalLessons != 4 || s.Percent != 75 || s.Completed || s.Passed {
 		t.Fatalf("ringkasan salah: %+v", s)
+	}
+}
+
+var sampleQuizzes = []string{"kuis-awal", "kuis-akhir"}
+
+func TestIsQuizPassed(t *testing.T) {
+	cases := map[int]bool{0: false, 74: false, 75: true, 100: true}
+	for score, want := range cases {
+		if got := IsQuizPassed(score); got != want {
+			t.Errorf("IsQuizPassed(%d) = %v, want %v", score, got, want)
+		}
+	}
+}
+
+func TestCountPassedQuizzesIgnoresRemovedQuiz(t *testing.T) {
+	scores := map[string]int{"kuis-awal": 80, "kuis-akhir": 74, "kuis-lama": 100}
+	if got := CountPassedQuizzes(scores, sampleQuizzes); got != 1 {
+		t.Fatalf("got %d, want 1", got)
+	}
+	if got := CountPassedQuizzes(nil, sampleQuizzes); got != 0 {
+		t.Fatalf("skor kosong: got %d, want 0", got)
+	}
+}
+
+func TestCheckQuizAnswers(t *testing.T) {
+	quiz := model.Quiz{Slug: "kuis-awal", Questions: []model.Question{{ID: "q1"}, {ID: "q2"}}}
+
+	if fields := CheckQuizAnswers(quiz, map[string]int{"q1": 0}); fields != nil {
+		t.Fatalf("jawaban sebagian harus sah: %v", fields)
+	}
+	fields := CheckQuizAnswers(quiz, map[string]int{"q1": 0, "q9": 1})
+	if _, ok := fields["answers.q9"]; !ok || len(fields) != 1 {
+		t.Fatalf("ID pertanyaan asing harus ditolak: %v", fields)
+	}
+}
+
+func TestSummarizeProgressPassed(t *testing.T) {
+	all := []string{"intro", "variabel", "fungsi", "error"}
+	cases := []struct {
+		name    string
+		lessons []string
+		scores  map[string]int
+		quizzes []string
+		want    bool
+	}{
+		{"lesson dan kuis lengkap", all, map[string]int{"kuis-awal": 75, "kuis-akhir": 100}, sampleQuizzes, true},
+		{"satu kuis di bawah 75", all, map[string]int{"kuis-awal": 75, "kuis-akhir": 74}, sampleQuizzes, false},
+		{"kuis belum dikerjakan", all, map[string]int{"kuis-awal": 90}, sampleQuizzes, false},
+		{"lesson belum lengkap", all[:3], map[string]int{"kuis-awal": 100, "kuis-akhir": 100}, sampleQuizzes, false},
+		{"modul tanpa kuis cukup lesson", all, nil, nil, true},
+	}
+	for _, tc := range cases {
+		p := model.Progress{CompletedLessons: tc.lessons, QuizScores: tc.scores}
+		s := SummarizeProgress(p, sampleLessons, tc.quizzes)
+		if s.Passed != tc.want {
+			t.Errorf("%s: Passed = %v, want %v (%+v)", tc.name, s.Passed, tc.want, s)
+		}
+		if s.TotalQuizzes != len(tc.quizzes) {
+			t.Errorf("%s: TotalQuizzes = %d", tc.name, s.TotalQuizzes)
+		}
+	}
+}
+
+func TestModuleQuizSlugs(t *testing.T) {
+	content := &model.ModuleContent{Quizzes: []model.Quiz{{Slug: "kuis-awal"}, {Slug: "kuis-akhir"}}}
+	if got := ModuleQuizSlugs(content); !slices.Equal(got, sampleQuizzes) {
+		t.Fatalf("got %v", got)
+	}
+	if got := ModuleQuizSlugs(nil); got == nil || len(got) != 0 {
+		t.Fatalf("konten nil harus slice kosong, bukan %v", got)
 	}
 }
 

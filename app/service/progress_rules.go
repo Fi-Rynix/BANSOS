@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	MinQuizScore = 0
-	MaxQuizScore = 100
+	MinQuizScore     = 0
+	MaxQuizScore     = 100
+	PassingQuizScore = 75
 )
 
 func CheckLessonExists(lessonSlug string, moduleLessons []string) error {
@@ -45,7 +46,43 @@ func IsModuleCompleted(completed, moduleLessons []string) bool {
 	return len(moduleLessons) > 0 && CountCompletedLessons(completed, moduleLessons) == len(moduleLessons)
 }
 
-func SummarizeProgress(p model.Progress, moduleLessons []string) model.ProgressSummary {
+func IsQuizPassed(score int) bool {
+	return score >= PassingQuizScore
+}
+
+// CountPassedQuizzes hanya menghitung kuis yang masih ada di konten modul,
+// skor kuis yang sudah dihapus pengelola diabaikan.
+func CountPassedQuizzes(scores map[string]int, moduleQuizzes []string) int {
+	count := 0
+	for _, slug := range moduleQuizzes {
+		if score, ok := scores[slug]; ok && IsQuizPassed(score) {
+			count++
+		}
+	}
+	return count
+}
+
+// CheckQuizAnswers menolak ID pertanyaan yang tidak ada di kuis. Pertanyaan
+// yang tidak dijawab tetap sah dan dihitung salah.
+func CheckQuizAnswers(quiz model.Quiz, answers map[string]int) map[string]string {
+	known := make(map[string]struct{}, len(quiz.Questions))
+	for _, q := range quiz.Questions {
+		known[q.ID] = struct{}{}
+	}
+
+	fields := make(map[string]string)
+	for id := range answers {
+		if _, ok := known[id]; !ok {
+			fields["answers."+id] = "pertanyaan tidak ada di kuis ini"
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return fields
+}
+
+func SummarizeProgress(p model.Progress, moduleLessons, moduleQuizzes []string) model.ProgressSummary {
 	total := len(moduleLessons)
 	done := CountCompletedLessons(p.CompletedLessons, moduleLessons)
 
@@ -54,12 +91,29 @@ func SummarizeProgress(p model.Progress, moduleLessons []string) model.ProgressS
 		percent = done * 100 / total
 	}
 
+	completed := total > 0 && done == total
+	passedQuizzes := CountPassedQuizzes(p.QuizScores, moduleQuizzes)
+
 	return model.ProgressSummary{
-		Progress:     p,
-		TotalLessons: total,
-		Percent:      percent,
-		Completed:    total > 0 && done == total,
+		Progress:      p,
+		TotalLessons:  total,
+		Percent:       percent,
+		Completed:     completed,
+		TotalQuizzes:  len(moduleQuizzes),
+		PassedQuizzes: passedQuizzes,
+		Passed:        completed && passedQuizzes == len(moduleQuizzes),
 	}
+}
+
+func ModuleQuizSlugs(content *model.ModuleContent) []string {
+	slugs := []string{}
+	if content == nil {
+		return slugs
+	}
+	for _, quiz := range content.Quizzes {
+		slugs = append(slugs, quiz.Slug)
+	}
+	return slugs
 }
 
 func ModuleLessonSlugs(content *model.ModuleContent) []string {

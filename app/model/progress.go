@@ -21,8 +21,20 @@ type SubmitQuizRequest struct {
 
 type ProgressSummary struct {
 	Progress
-	ModuleTitle  string `json:"module_title,omitempty"`
-	TotalLessons int    `json:"total_lessons"`
-	Percent      int    `json:"percent"`
-	Completed    bool   `json:"completed"`
+	ModuleTitle   string `json:"module_title,omitempty"`
+	TotalLessons  int    `json:"total_lessons"`
+	Percent       int    `json:"percent"`
+	Completed     bool   `json:"completed"`
+	TotalQuizzes  int    `json:"total_quizzes"`
+	PassedQuizzes int    `json:"passed_quizzes"`
+	Passed        bool   `json:"passed"`
+}
+
+type QuizResult struct {
+	QuizSlug     string          `json:"quiz_slug"`
+	Score        int             `json:"score"`
+	BestScore    int             `json:"best_score"`
+	PassingScore int             `json:"passing_score"`
+	QuizPassed   bool            `json:"quiz_passed"`
+	Progress     ProgressSummary `json:"progress"`
 }

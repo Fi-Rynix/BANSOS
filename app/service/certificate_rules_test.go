@@ -29,6 +29,7 @@ func TestValidateCertificateEligibility(t *testing.T) {
 		name     string
 		claim    model.Claim
 		progress model.Progress
+		quizzes  []string
 		wantErr  bool
 		wantCode string
 	}{
@@ -47,7 +48,30 @@ func TestValidateCertificateEligibility(t *testing.T) {
 			wantCode: helper.CodeConflict,
 		},
 		{
-			name:     "sukses",
+			name:     "kuis belum dikerjakan",
+			claim:    model.Claim{Status: model.ClaimApproved},
+			progress: model.Progress{CompletedLessons: lessons},
+			quizzes:  []string{"kuis-akhir"},
+			wantErr:  true,
+			wantCode: helper.CodeConflict,
+		},
+		{
+			name:     "skor kuis di bawah 75",
+			claim:    model.Claim{Status: model.ClaimApproved},
+			progress: model.Progress{CompletedLessons: lessons, QuizScores: map[string]int{"kuis-akhir": 74}},
+			quizzes:  []string{"kuis-akhir"},
+			wantErr:  true,
+			wantCode: helper.CodeConflict,
+		},
+		{
+			name:     "sukses dengan kuis lulus",
+			claim:    model.Claim{Status: model.ClaimApproved},
+			progress: model.Progress{CompletedLessons: lessons, QuizScores: map[string]int{"kuis-akhir": 75}},
+			quizzes:  []string{"kuis-akhir"},
+			wantErr:  false,
+		},
+		{
+			name:     "sukses modul tanpa kuis",
 			claim:    model.Claim{Status: model.ClaimApproved},
 			progress: model.Progress{CompletedLessons: lessons},
 			wantErr:  false,
@@ -56,7 +80,7 @@ func TestValidateCertificateEligibility(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateCertificateEligibility(&tt.claim, &tt.progress, lessons)
+			err := ValidateCertificateEligibility(&tt.claim, &tt.progress, lessons, tt.quizzes)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("ValidateCertificateEligibility() error = %v, wantErr %v", err, tt.wantErr)
 			}

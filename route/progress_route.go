@@ -13,4 +13,5 @@ func RegisterProgressRoutes(api fiber.Router, svc *service.ProgressService, perm
 	progress.Get("/", middleware.RequirePermission(perms, "progress:read:own"), svc.List)
 	progress.Get("/:id", middleware.RequirePermission(perms, "progress:read:own"), svc.Get)
 	progress.Post("/:id/lessons", middleware.RequirePermission(perms, "progress:write:own"), middleware.RequireJSON, svc.CompleteLesson)
+	progress.Post("/:id/quizzes", middleware.RequirePermission(perms, "progress:write:own"), middleware.RequireJSON, svc.SubmitQuiz)
 }
