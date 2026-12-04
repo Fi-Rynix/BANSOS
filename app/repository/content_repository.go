@@ -60,6 +60,7 @@ func (r *contentRepository) Upsert(ctx context.Context, content model.ModuleCont
 		"$set": bson.M{
 			"title":      content.Title,
 			"chapters":   content.Chapters,
+			"quizzes":    content.Quizzes,
 			"updated_at": content.UpdatedAt,
 		},
 		"$setOnInsert": bson.M{
