@@ -11,15 +11,19 @@ import (
 	"bansos-backend/helper"
 )
 
-func ValidateCertificateEligibility(claim *model.Claim, progress *model.Progress, moduleLessons []string) error {
+func ValidateCertificateEligibility(claim *model.Claim, progress *model.Progress, moduleLessons, moduleQuizzes []string) error {
 	if claim.Status != model.ClaimApproved {
 		return helper.Conflict("hanya klaim yang disetujui yang dapat diterbitkan sertifikat")
 	}
-	
+
 	if !IsModuleCompleted(progress.CompletedLessons, moduleLessons) {
 		return helper.Conflict("peserta belum menyelesaikan seluruh lesson di modul ini")
 	}
-	
+
+	if CountPassedQuizzes(progress.QuizScores, moduleQuizzes) != len(moduleQuizzes) {
+		return helper.Conflict(fmt.Sprintf("peserta belum lulus seluruh kuis di modul ini (skor minimal %d)", PassingQuizScore))
+	}
+
 	return nil
 }
 
