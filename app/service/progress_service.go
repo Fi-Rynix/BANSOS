@@ -82,6 +82,16 @@ func progressError(err error) error {
 	return helper.Internal(err)
 }
 
+// ListProgress godoc
+// @Summary Ringkasan progres semua modul (Peserta)
+// @Description Ringkasan progres untuk setiap modul yang klaimnya sudah approved.
+// @Tags progress
+// @Produce json
+// @Success 200 {object} model.WebResponse{data=[]model.ProgressSummary}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /me/progress [get]
 func (s *ProgressService) List(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
@@ -111,6 +121,17 @@ func (s *ProgressService) List(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "progres belajar", result)
 }
 
+// GetProgress godoc
+// @Summary Progres satu modul (Peserta)
+// @Description Jumlah lesson selesai, persentase, dan status tamat. Hanya untuk modul dengan klaim approved.
+// @Tags progress
+// @Produce json
+// @Param id path int true "ID modul"
+// @Success 200 {object} model.WebResponse{data=model.ProgressSummary}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /me/progress/{id} [get]
 func (s *ProgressService) Get(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
@@ -138,6 +159,21 @@ func (s *ProgressService) Get(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "OK", "progres modul", result)
 }
 
+// CompleteLesson godoc
+// @Summary Menandai lesson selesai (Peserta)
+// @Description Idempoten: menandai lesson yang sama berkali-kali tidak menggandakan progres. Slug harus ada di konten modul.
+// @Tags progress
+// @Accept json
+// @Produce json
+// @Param id path int true "ID modul"
+// @Param body body model.CompleteLessonRequest true "Slug lesson"
+// @Success 200 {object} model.WebResponse{data=model.ProgressSummary}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /me/progress/{id}/lessons [post]
 func (s *ProgressService) CompleteLesson(c *fiber.Ctx) error {
 	user, err := mustUser(c)
 	if err != nil {
