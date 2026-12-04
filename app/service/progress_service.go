@@ -43,19 +43,20 @@ func (s *ProgressService) requireApproved(ctx context.Context, userID, moduleID 
 	return err
 }
 
-func (s *ProgressService) lessonSlugs(ctx context.Context, moduleID int) ([]string, error) {
+// moduleContent mengembalikan nil tanpa error bila modul belum punya konten.
+func (s *ProgressService) moduleContent(ctx context.Context, moduleID int) (*model.ModuleContent, error) {
 	content, err := s.content.GetByModuleID(ctx, moduleID)
 	if errors.Is(err, repository.ErrContentNotFound) {
-		return []string{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return ModuleLessonSlugs(content), nil
+	return content, nil
 }
 
 func (s *ProgressService) summary(ctx context.Context, userID, moduleID int, moduleTitle string) (model.ProgressSummary, error) {
-	slugs, err := s.lessonSlugs(ctx, moduleID)
+	content, err := s.moduleContent(ctx, moduleID)
 	if err != nil {
 		return model.ProgressSummary{}, err
 	}
@@ -69,7 +70,7 @@ func (s *ProgressService) summary(ctx context.Context, userID, moduleID int, mod
 		return model.ProgressSummary{}, err
 	}
 
-	result := SummarizeProgress(p, slugs)
+	result := SummarizeProgress(p, ModuleLessonSlugs(content), ModuleQuizSlugs(content))
 	result.ModuleTitle = moduleTitle
 	return result, nil
 }
@@ -202,10 +203,11 @@ func (s *ProgressService) CompleteLesson(c *fiber.Ctx) error {
 	if err != nil {
 		return progressError(err)
 	}
-	slugs, err := s.lessonSlugs(ctx, moduleID)
+	content, err := s.moduleContent(ctx, moduleID)
 	if err != nil {
 		return progressError(err)
 	}
+	slugs := ModuleLessonSlugs(content)
 	if err := CheckLessonExists(req.LessonSlug, slugs); err != nil {
 		return err
 	}
@@ -214,7 +216,82 @@ func (s *ProgressService) CompleteLesson(c *fiber.Ctx) error {
 	if err != nil {
 		return helper.Internal(err)
 	}
-	result := SummarizeProgress(*stored, slugs)
+	result := SummarizeProgress(*stored, slugs, ModuleQuizSlugs(content))
 	result.ModuleTitle = module.Title
 	return helper.Success(c, fiber.StatusOK, "OK", "lesson ditandai selesai", result)
+}
+
+// SubmitQuiz godoc
+// @Summary Mengerjakan kuis modul (Peserta)
+// @Description Jawaban dinilai di server dengan kunci jawaban dari konten modul. Skor 0 sampai 100, lulus bila skor minimal 75. Boleh diulang; yang disimpan skor terbaik. Pertanyaan yang tidak dijawab dihitung salah.
+// @Tags progress
+// @Accept json
+// @Produce json
+// @Param id path int true "ID modul"
+// @Param body body model.SubmitQuizRequest true "Slug kuis dan jawaban (ID pertanyaan ke index opsi)"
+// @Success 200 {object} model.WebResponse{data=model.QuizResult}
+// @Failure 401 {object} model.ErrorResponse
+// @Failure 403 {object} model.ErrorResponse
+// @Failure 404 {object} model.ErrorResponse
+// @Failure 422 {object} model.ErrorResponse
+// @Security BearerAuth
+// @Router /me/progress/{id}/quizzes [post]
+func (s *ProgressService) SubmitQuiz(c *fiber.Ctx) error {
+	user, err := mustUser(c)
+	if err != nil {
+		return err
+	}
+	moduleID, ok := helper.ParamID(c)
+	if !ok {
+		return helper.BadRequest("id modul tidak valid")
+	}
+
+	var req model.SubmitQuizRequest
+	if err := c.BodyParser(&req); err != nil {
+		return helper.BadRequest("body JSON tidak valid")
+	}
+	if fields := helper.ValidateStruct(req); fields != nil {
+		return helper.Validation(fields)
+	}
+
+	ctx, cancel := helper.RequestContext(c)
+	defer cancel()
+
+	if err := s.requireApproved(ctx, user.UserID, moduleID); err != nil {
+		return progressError(err)
+	}
+	module, err := s.modules.FindByID(ctx, s.pool, moduleID)
+	if err != nil {
+		return progressError(err)
+	}
+	content, err := s.moduleContent(ctx, moduleID)
+	if err != nil {
+		return progressError(err)
+	}
+	quiz, found := FindQuizBySlug(content, req.QuizSlug)
+	if !found {
+		return helper.NotFound("kuis tidak ditemukan di modul ini")
+	}
+	if fields := CheckQuizAnswers(*quiz, req.Answers); fields != nil {
+		return helper.Validation(fields)
+	}
+
+	score := CalculateQuizScore(*quiz, req.Answers)
+	stored, err := s.progress.SaveQuizScore(ctx, user.UserID, moduleID, quiz.Slug, score)
+	if err != nil {
+		return helper.Internal(err)
+	}
+
+	summary := SummarizeProgress(*stored, ModuleLessonSlugs(content), ModuleQuizSlugs(content))
+	summary.ModuleTitle = module.Title
+	best := stored.QuizScores[quiz.Slug]
+	result := model.QuizResult{
+		QuizSlug:     quiz.Slug,
+		Score:        score,
+		BestScore:    best,
+		PassingScore: PassingQuizScore,
+		QuizPassed:   IsQuizPassed(best),
+		Progress:     summary,
+	}
+	return helper.Success(c, fiber.StatusOK, "OK", "kuis dinilai", result)
 }
