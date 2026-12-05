@@ -107,10 +107,15 @@ func (s *ClaimService) ClaimSlot(ctx context.Context, userID, batchID int) (*mod
 			return err
 		}
 
-		_, err = s.claims.InsertLog(ctx, tx, model.ClaimLog{
+		if _, err := s.claims.InsertLog(ctx, tx, model.ClaimLog{
 			ClaimID: created.ID, ActorID: userID, ToStatus: status, Note: "klaim slot",
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		if status == model.ClaimWaitlisted {
+			return s.publishClaimEvent(ctx, tx, model.EventClaimWaitlisted, created, b.ModuleID, "")
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -158,15 +163,17 @@ func (s *ClaimService) changeStatus(ctx context.Context, actorID, claimID int, t
 		}); err != nil {
 			return err
 		}
-		if err := s.publishDecision(ctx, tx, updated, batch.ModuleID); err != nil {
-			return err
+		if eventType, ok := ClaimDecisionEventType(to); ok {
+			if err := s.publishClaimEvent(ctx, tx, eventType, updated, batch.ModuleID, decisionNote(to, note)); err != nil {
+				return err
+			}
 		}
 
 		if TransitionReleasesSlot(current.Status, to) {
 			if err := s.batches.ReleaseSlot(ctx, tx, current.BatchID); err != nil {
 				return err
 			}
-			return s.promoteWaitlist(ctx, tx, actorID, current.BatchID, claimID)
+			return s.promoteWaitlist(ctx, tx, actorID, current.BatchID, batch.ModuleID, claimID)
 		}
 		return nil
 	})
@@ -176,15 +183,13 @@ func (s *ClaimService) changeStatus(ctx context.Context, actorID, claimID int, t
 	return updated, nil
 }
 
-func (s *ClaimService) publishDecision(ctx context.Context, tx repository.DBTX, claim *model.Claim, moduleID int) error {
-	eventType, ok := ClaimDecisionEventType(claim.Status)
-	if !ok {
-		return nil
-	}
+// publishClaimEvent menulis event klaim ke outbox di transaksi yang sama
+// dengan perubahan status, supaya event dan status tidak pernah berbeda.
+func (s *ClaimService) publishClaimEvent(ctx context.Context, tx repository.DBTX, eventType string, claim *model.Claim, moduleID int, note string) error {
 	module, err := s.modules.FindByID(ctx, tx, moduleID)
 	if err != nil {
-		// moduleID berasal dari batch yang sudah dikunci di transaksi ini, jadi
-		// kegagalan di sini masalah teknis, bukan modul yang tidak ada.
+		// moduleID berasal dari batch di transaksi ini, jadi kegagalan di sini
+		// masalah teknis, bukan modul yang tidak ada.
 		return helper.Internal(fmt.Errorf("baca modul %d untuk event klaim %d: %w", moduleID, claim.ID, err))
 	}
 	return s.outbox.WithTx(tx).Insert(ctx, eventType, model.ClaimDecisionEvent{
@@ -192,11 +197,12 @@ func (s *ClaimService) publishDecision(ctx context.Context, tx repository.DBTX, 
 		ClaimID:    claim.ID,
 		ModuleName: module.Title,
 		Status:     claim.Status,
+		Note:       note,
 	})
 }
 
 // promoteWaitlist mengisi slot yang baru kosong dengan antrean terdepan.
-func (s *ClaimService) promoteWaitlist(ctx context.Context, tx repository.DBTX, actorID, batchID, excludeID int) error {
+func (s *ClaimService) promoteWaitlist(ctx context.Context, tx repository.DBTX, actorID, batchID, moduleID, excludeID int) error {
 	next, err := s.claims.NextWaitlistedForUpdate(ctx, tx, batchID, excludeID)
 	if errors.Is(err, repository.ErrClaimNotFound) {
 		return nil
@@ -209,14 +215,17 @@ func (s *ClaimService) promoteWaitlist(ctx context.Context, tx repository.DBTX, 
 	if err != nil || !taken {
 		return err
 	}
-	if _, err := s.claims.UpdateStatus(ctx, tx, next.ID, model.ClaimPending); err != nil {
+	promoted, err := s.claims.UpdateStatus(ctx, tx, next.ID, model.ClaimPending)
+	if err != nil {
 		return err
 	}
-	_, err = s.claims.InsertLog(ctx, tx, model.ClaimLog{
+	if _, err := s.claims.InsertLog(ctx, tx, model.ClaimLog{
 		ClaimID: next.ID, ActorID: actorID, FromStatus: strPtr(model.ClaimWaitlisted),
 		ToStatus: model.ClaimPending, Note: "dipromosikan otomatis dari daftar tunggu",
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	return s.publishClaimEvent(ctx, tx, model.EventClaimPromoted, promoted, moduleID, "")
 }
 
 func (s *ClaimService) CancelClaim(ctx context.Context, userID, claimID int, note string) (*model.Claim, error) {

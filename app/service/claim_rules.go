@@ -74,9 +74,26 @@ func CheckUserCancel(claim *model.Claim, userID int) error {
 	return CheckClaimTransition(claim.Status, model.ClaimCancelled)
 }
 
+// decisionNote hanya meneruskan catatan pengelola untuk penolakan, sebagai
+// alasan di email peserta. Catatan approve bersifat internal.
+func decisionNote(to, note string) string {
+	if to == model.ClaimRejected {
+		return note
+	}
+	return ""
+}
+
+// ClaimDecisionEventType memetakan keputusan pengelola ke event outbox.
+// Waitlisted saat war dan promosi daftar tunggu tidak lewat sini, keduanya
+// diterbitkan langsung oleh ClaimSlot dan promoteWaitlist.
 func ClaimDecisionEventType(to string) (string, bool) {
-	if to == model.ClaimApproved {
+	switch to {
+	case model.ClaimApproved:
 		return model.EventClaimApproved, true
+	case model.ClaimRejected:
+		return model.EventClaimRejected, true
+	case model.ClaimWaitlisted:
+		return model.EventClaimWaitlisted, true
 	}
 	return "", false
 }
