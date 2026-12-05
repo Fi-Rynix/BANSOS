@@ -7,6 +7,9 @@ import (
 
 const (
 	EventClaimApproved       = "claim.approved"
+	EventClaimRejected       = "claim.rejected"
+	EventClaimWaitlisted     = "claim.waitlisted"
+	EventClaimPromoted       = "claim.promoted"
 	EventCertificateIssued   = "certificate.issued"
 	EventCertificateRevoked  = "certificate.revoked"
 	TaskSendNotification     = "notification:send"
@@ -47,6 +50,7 @@ type ClaimDecisionEvent struct {
 	ClaimID    int    `json:"claim_id"`
 	ModuleName string `json:"module_name"`
 	Status     string `json:"status"`
+	Note       string `json:"note,omitempty"`
 }
 
 type CertificateEvent struct {
