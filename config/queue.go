@@ -26,7 +26,10 @@ func RedisOpt() asynq.RedisClientOpt {
 func NewWorkerServer(logger *slog.Logger) *asynq.Server {
 	return asynq.NewServer(RedisOpt(), asynq.Config{
 		Concurrency: GetEnvInt("WORKER_CONCURRENCY", 5),
-		Queues:      map[string]int{model.QueueNotifications: 1},
+		Queues: map[string]int{
+			model.QueueNotifications: 2,
+			"default":                1,
+		},
 		RetryDelayFunc: func(n int, err error, t *asynq.Task) time.Duration {
 			return time.Duration((n+1)*2) * time.Second
 		},
