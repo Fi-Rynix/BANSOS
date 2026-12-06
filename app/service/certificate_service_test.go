@@ -59,6 +59,7 @@ type stubCertRepo struct {
 	findByIDUpdateFn func(ctx context.Context, db repository.DBTX, id int) (*model.Certificate, error)
 	findBySerialFn   func(ctx context.Context, db repository.DBTX, serial string) (*model.Certificate, error)
 	updateStatusFn   func(ctx context.Context, db repository.DBTX, id int, status string) (*model.Certificate, error)
+	findByUserIDFn   func(ctx context.Context, db repository.DBTX, userID int) ([]model.Certificate, error)
 }
 
 func (m *stubCertRepo) Create(ctx context.Context, db repository.DBTX, cert model.Certificate) (*model.Certificate, error) {
@@ -72,6 +73,9 @@ func (m *stubCertRepo) FindBySerial(ctx context.Context, db repository.DBTX, ser
 }
 func (m *stubCertRepo) UpdateStatus(ctx context.Context, db repository.DBTX, id int, status string) (*model.Certificate, error) {
 	return m.updateStatusFn(ctx, db, id, status)
+}
+func (m *stubCertRepo) FindByUserID(ctx context.Context, db repository.DBTX, userID int) ([]model.Certificate, error) {
+	return m.findByUserIDFn(ctx, db, userID)
 }
 
 type stubClaimRepo struct {
@@ -211,7 +215,7 @@ func TestCertificateHTTP_Issue(t *testing.T) {
 			outboxRepo: outbox,
 		}
 
-		app := newTestApp() // <-- WAJIB, bukan fiber.New()
+		app := newTestApp()
 		app.Post("/certificates", svc.Issue)
 
 		body, _ := json.Marshal(map[string]int{"claim_id": 50})
@@ -240,7 +244,7 @@ func TestCertificateHTTP_Issue(t *testing.T) {
 			},
 		}
 
-		app := newTestApp() // <-- WAJIB
+		app := newTestApp()
 		app.Post("/certificates", svc.Issue)
 
 		body, _ := json.Marshal(map[string]int{"claim_id": 999999})
@@ -281,7 +285,7 @@ func TestCertificateHTTP_Issue(t *testing.T) {
 			},
 		}
 
-		app := newTestApp() // <-- WAJIB
+		app := newTestApp()
 		app.Post("/certificates", svc.Issue)
 
 		body, _ := json.Marshal(map[string]int{"claim_id": 50})
@@ -319,7 +323,7 @@ func TestCertificateHTTP_Issue(t *testing.T) {
 				getFn: func(ctx context.Context, userID, moduleID int) (*model.Progress, error) {
 					return &model.Progress{
 						CompletedLessons: []string{"l1"},
-						QuizScores:       map[string]int{"kuis-akhir": 70}, // < 75
+						QuizScores:       map[string]int{"kuis-akhir": 70},
 					}, nil
 				},
 			},
@@ -375,7 +379,7 @@ func TestCertificateHTTP_RevokeAndVerify(t *testing.T) {
 			outboxRepo: outbox,
 		}
 
-		app := newTestApp() // <-- WAJIB
+		app := newTestApp()
 		app.Patch("/certificates/:id/revoke", svc.Revoke)
 
 		req := httptest.NewRequest(http.MethodPatch, "/certificates/1/revoke", nil)
@@ -401,7 +405,7 @@ func TestCertificateHTTP_RevokeAndVerify(t *testing.T) {
 			},
 		}
 
-		app := newTestApp() // <-- WAJIB
+		app := newTestApp()
 		app.Patch("/certificates/:id/revoke", svc.Revoke)
 
 		req := httptest.NewRequest(http.MethodPatch, "/certificates/999999/revoke", nil)
@@ -457,6 +461,7 @@ func TestCertificateHTTP_RevokeAndVerify(t *testing.T) {
 		}
 	})
 }
+
 func TestCertificateHTTP_IssueMissingProgressOrContent(t *testing.T) {
 	newSvc := func(progressErr, contentErr error) *CertificateService {
 		return &CertificateService{
@@ -523,5 +528,144 @@ func TestCertificateHTTP_IssueMissingProgressOrContent(t *testing.T) {
 				t.Fatalf("expected 409, got %d", resp.StatusCode)
 			}
 		})
+	}
+}
+
+func TestCertificateHTTP_ConflictAndValidation(t *testing.T) {
+	t.Run("issue mengembalikan 409 jika sertifikat klaim sudah ada", func(t *testing.T) {
+		svc := &CertificateService{
+			tx: &stubTxRunner{},
+			claimRepo: &stubClaimRepo{
+				findByIDUpdateFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Claim, error) {
+					return &model.Claim{ID: 50, UserID: 7, BatchID: 8, Status: model.ClaimApproved}, nil
+				},
+			},
+			batchRepo: &stubBatchRepo{
+				findByIDFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Batch, error) {
+					return &model.Batch{ID: 8, ModuleID: 11}, nil
+				},
+			},
+			moduleRepo: &stubModuleRepo{
+				findByIDForShareFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Module, error) {
+					return &model.Module{ID: 11, Code: "GO-ADV", Title: "Go Lanjut"}, nil
+				},
+			},
+			progressRepo: &stubProgressRepo{
+				getFn: func(ctx context.Context, userID, moduleID int) (*model.Progress, error) {
+					return &model.Progress{CompletedLessons: []string{"l1"}}, nil
+				},
+			},
+			contentRepo: &stubContentRepo{
+				getByModuleIDFn: func(ctx context.Context, moduleID int) (*model.ModuleContent, error) {
+					return &model.ModuleContent{
+						Chapters: []model.Chapter{{Title: "Bab 1", Lessons: []model.Lesson{{Slug: "l1", Title: "L1"}}}},
+					}, nil
+				},
+			},
+			certRepo: &stubCertRepo{
+				createFn: func(ctx context.Context, db repository.DBTX, cert model.Certificate) (*model.Certificate, error) {
+					return nil, repository.ErrCertificateExists
+				},
+			},
+		}
+
+		app := newTestApp()
+		app.Post("/certificates", svc.Issue)
+
+		body, _ := json.Marshal(map[string]int{"claim_id": 50})
+		req := httptest.NewRequest(http.MethodPost, "/certificates", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("app.Test error: %v", err)
+		}
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409, got %d", resp.StatusCode)
+		}
+	})
+
+	t.Run("issue mengembalikan 422 jika claim_id tidak valid", func(t *testing.T) {
+		svc := &CertificateService{}
+		app := newTestApp()
+		app.Post("/certificates", svc.Issue)
+
+		body, _ := json.Marshal(map[string]int{"claim_id": 0})
+		req := httptest.NewRequest(http.MethodPost, "/certificates", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("app.Test error: %v", err)
+		}
+		if resp.StatusCode != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422, got %d", resp.StatusCode)
+		}
+	})
+
+	t.Run("revoke mengembalikan 409 jika sertifikat sudah berstatus revoked", func(t *testing.T) {
+		outbox := &stubOutboxRepo{}
+		svc := &CertificateService{
+			tx: &stubTxRunner{},
+			certRepo: &stubCertRepo{
+				findByIDUpdateFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Certificate, error) {
+					return &model.Certificate{ID: 1, Serial: "BANSOS-GO-2026-ABCD1234", UserID: 7, ModuleID: 11, Status: "revoked"}, nil
+				},
+			},
+			outboxRepo: outbox,
+		}
+
+		app := newTestApp()
+		app.Patch("/certificates/:id/revoke", svc.Revoke)
+
+		resp, err := app.Test(httptest.NewRequest(http.MethodPatch, "/certificates/1/revoke", nil))
+		if err != nil {
+			t.Fatalf("app.Test error: %v", err)
+		}
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409, got %d", resp.StatusCode)
+		}
+		if len(outbox.events) != 0 {
+			t.Fatalf("tidak boleh menerbitkan event outbox saat revoke gagal: %+v", outbox.events)
+		}
+	})
+}
+
+func TestCertificateHTTP_Mine(t *testing.T) {
+	svc := &CertificateService{
+		certRepo: &stubCertRepo{
+			findByUserIDFn: func(ctx context.Context, db repository.DBTX, userID int) ([]model.Certificate, error) {
+				if userID != 7 {
+					t.Fatalf("expected userID 7, got %d", userID)
+				}
+				return []model.Certificate{{ID: 1, Serial: "BANSOS-GO-2026-ABCD1234", UserID: 7, Status: "issued"}}, nil
+			},
+		},
+	}
+
+	app := newTestApp()
+	app.Get("/certificates/mine", func(c *fiber.Ctx) error {
+		if c.Get("X-Test-User") == "7" {
+			c.Locals(helper.LocalsAuthUser, model.AuthUser{UserID: 7, Role: model.RolePeserta})
+		}
+		return c.Next()
+	}, svc.Mine)
+
+	unauthResp, err := app.Test(httptest.NewRequest(http.MethodGet, "/certificates/mine", nil))
+	if err != nil {
+		t.Fatalf("app.Test error: %v", err)
+	}
+	if unauthResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", unauthResp.StatusCode)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/certificates/mine", nil)
+	req.Header.Set("X-Test-User", "7")
+	okResp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("app.Test error: %v", err)
+	}
+	if okResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", okResp.StatusCode)
 	}
 }
