@@ -100,6 +100,15 @@ func TestCheckUserCancel(t *testing.T) {
 	}
 }
 
+func TestDecisionNoteOnlyForRejection(t *testing.T) {
+	if got := decisionNote(model.ClaimRejected, "berkas tidak lengkap"); got != "berkas tidak lengkap" {
+		t.Errorf("catatan penolakan harus diteruskan, dapat %q", got)
+	}
+	if got := decisionNote(model.ClaimApproved, "catatan internal"); got != "" {
+		t.Errorf("catatan approve tidak boleh diteruskan, dapat %q", got)
+	}
+}
+
 func TestClaimDecisionEventType(t *testing.T) {
 	cases := []struct {
 		to        string
@@ -107,10 +116,10 @@ func TestClaimDecisionEventType(t *testing.T) {
 		wantOK    bool
 	}{
 		{model.ClaimApproved, model.EventClaimApproved, true},
-		{model.ClaimRejected, "", false},
+		{model.ClaimRejected, model.EventClaimRejected, true},
 		{model.ClaimCancelled, "", false},
 		{model.ClaimExpired, "", false},
-		{model.ClaimWaitlisted, "", false},
+		{model.ClaimWaitlisted, model.EventClaimWaitlisted, true},
 		{model.ClaimPending, "", false},
 	}
 
