@@ -296,6 +296,62 @@ func TestCertificateHTTP_Issue(t *testing.T) {
 			t.Fatalf("expected 500, got %d", resp.StatusCode)
 		}
 	})
+
+	t.Run("gagal 409 jika modul punya kuis dan peserta belum lulus", func(t *testing.T) {
+		svc := &CertificateService{
+			tx: &stubTxRunner{},
+			claimRepo: &stubClaimRepo{
+				findByIDUpdateFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Claim, error) {
+					return &model.Claim{ID: 50, UserID: 7, BatchID: 8, Status: model.ClaimApproved}, nil
+				},
+			},
+			batchRepo: &stubBatchRepo{
+				findByIDFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Batch, error) {
+					return &model.Batch{ID: 8, ModuleID: 11}, nil
+				},
+			},
+			moduleRepo: &stubModuleRepo{
+				findByIDForShareFn: func(ctx context.Context, db repository.DBTX, id int) (*model.Module, error) {
+					return &model.Module{ID: 11, Code: "GO-ADV", Title: "Go Lanjut"}, nil
+				},
+			},
+			progressRepo: &stubProgressRepo{
+				getFn: func(ctx context.Context, userID, moduleID int) (*model.Progress, error) {
+					return &model.Progress{
+						CompletedLessons: []string{"l1"},
+						QuizScores:       map[string]int{"kuis-akhir": 70}, // < 75
+					}, nil
+				},
+			},
+			contentRepo: &stubContentRepo{
+				getByModuleIDFn: func(ctx context.Context, moduleID int) (*model.ModuleContent, error) {
+					return &model.ModuleContent{
+						Chapters: []model.Chapter{
+							{Title: "Bab 1", Lessons: []model.Lesson{{Slug: "l1", Title: "Pelajaran 1"}}},
+						},
+						Quizzes: []model.Quiz{
+							{Slug: "kuis-akhir", Title: "Kuis Akhir"},
+						},
+					}, nil
+				},
+			},
+		}
+
+		app := newTestApp()
+		app.Post("/certificates", svc.Issue)
+
+		body, _ := json.Marshal(map[string]int{"claim_id": 50})
+		req := httptest.NewRequest(http.MethodPost, "/certificates", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("app.Test error: %v", err)
+		}
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409, got %d", resp.StatusCode)
+		}
+	})
 }
 
 func TestCertificateHTTP_RevokeAndVerify(t *testing.T) {
@@ -381,7 +437,7 @@ func TestCertificateHTTP_RevokeAndVerify(t *testing.T) {
 			},
 		}
 
-		app := newTestApp() // <-- WAJIB
+		app := newTestApp()
 		app.Get("/certificates/verify/:serial", svc.Verify)
 
 		respOK, err := app.Test(httptest.NewRequest(http.MethodGet, "/certificates/verify/BANSOS-GO-2026-VALID111", nil))
