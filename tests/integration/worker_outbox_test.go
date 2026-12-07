@@ -12,22 +12,55 @@ import (
 	"bansos-backend/app/model"
 )
 
-func waitOutboxNotification(t *testing.T, outboxID string) string {
+func assertSingleClaimNotification(t *testing.T, eventType string, claimID int, wantSubject string) {
 	t.Helper()
+
+	outboxCount := psql(t, fmt.Sprintf(
+		"SELECT count(*) FROM outbox WHERE event_type = '%s' AND (payload->>'claim_id')::int = %d",
+		eventType, claimID,
+	))
+	if outboxCount != "1" {
+		t.Fatalf("event %s untuk klaim %d harus tepat 1 di outbox, dapat %s", eventType, claimID, outboxCount)
+	}
+
+	outboxID := psql(t, fmt.Sprintf(
+		"SELECT id FROM outbox WHERE event_type = '%s' AND (payload->>'claim_id')::int = %d",
+		eventType, claimID,
+	))
+
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		subject := psql(t, fmt.Sprintf(
-			"SELECT subject FROM notifications WHERE outbox_id = %s AND sent_at IS NOT NULL",
+		sentCount := psql(t, fmt.Sprintf(
+			"SELECT count(*) FROM notifications WHERE outbox_id = %s AND sent_at IS NOT NULL",
 			outboxID,
 		))
-		if subject != "" {
-			return subject
+		if sentCount == "1" {
+			break
+		}
+		if sentCount != "0" {
+			t.Fatalf("notifikasi terkirim untuk outbox %s (%s) harus tepat 1, dapat %s", outboxID, eventType, sentCount)
 		}
 		if time.Now().After(deadline) {
 			published := psql(t, fmt.Sprintf("SELECT published_at IS NOT NULL FROM outbox WHERE id = %s", outboxID))
 			t.Fatalf("worker belum mengirim notifikasi untuk outbox %s dalam 20 detik (published=%s)", outboxID, published)
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+
+	totalNotifCount := psql(t, fmt.Sprintf(
+		"SELECT count(*) FROM notifications WHERE outbox_id = %s",
+		outboxID,
+	))
+	if totalNotifCount != "1" {
+		t.Fatalf("total baris notifikasi untuk outbox %s (%s) harus tepat 1, dapat %s", outboxID, eventType, totalNotifCount)
+	}
+
+	subject := psql(t, fmt.Sprintf(
+		"SELECT subject FROM notifications WHERE outbox_id = %s AND sent_at IS NOT NULL",
+		outboxID,
+	))
+	if subject != wantSubject {
+		t.Fatalf("subject notifikasi %s = %q, want %q", eventType, subject, wantSubject)
 	}
 }
 
@@ -40,16 +73,8 @@ func TestWorkerProcessesClaimRejectedWaitlistedAndPromotedEvents(t *testing.T) {
 	c.expect(http.MethodPatch, fmt.Sprintf("/claims/%d/status", rejected.ID), pengelola,
 		map[string]string{"status": model.ClaimRejected, "note": "berkas belum lengkap"}, http.StatusOK, "", nil)
 
-	rejectOutboxID := psql(t, fmt.Sprintf(
-		"SELECT id FROM outbox WHERE event_type = '%s' AND (payload->>'claim_id')::int = %d",
-		model.EventClaimRejected, rejected.ID,
-	))
-	if rejectOutboxID == "" {
-		t.Fatalf("event %s untuk klaim %d tidak ditemukan", model.EventClaimRejected, rejected.ID)
-	}
-	if got := waitOutboxNotification(t, rejectOutboxID); got != "Klaim BANSOS Ditolak" {
-		t.Fatalf("subject notifikasi rejected = %q, want %q", got, "Klaim BANSOS Ditolak")
-	}
+	expectEvents(t, rejected.ID, model.EventClaimRejected)
+	assertSingleClaimNotification(t, model.EventClaimRejected, rejected.ID, "Klaim BANSOS Ditolak")
 
 	holder := c.claim(peserta(26), f.batchID, http.StatusCreated, "")
 	waiting := c.claim(peserta(27), f.batchID, http.StatusCreated, "")
@@ -57,29 +82,15 @@ func TestWorkerProcessesClaimRejectedWaitlistedAndPromotedEvents(t *testing.T) {
 		t.Fatalf("status awal harus pending dan waitlisted, dapat %s dan %s", holder.Status, waiting.Status)
 	}
 
-	waitlistOutboxID := psql(t, fmt.Sprintf(
-		"SELECT id FROM outbox WHERE event_type = '%s' AND (payload->>'claim_id')::int = %d",
-		model.EventClaimWaitlisted, waiting.ID,
-	))
-	if waitlistOutboxID == "" {
-		t.Fatalf("event %s untuk klaim %d tidak ditemukan", model.EventClaimWaitlisted, waiting.ID)
-	}
-	if got := waitOutboxNotification(t, waitlistOutboxID); got != "Anda Masuk Daftar Tunggu" {
-		t.Fatalf("subject notifikasi waitlisted = %q, want %q", got, "Anda Masuk Daftar Tunggu")
-	}
+	expectEvents(t, holder.ID)
+	expectEvents(t, waiting.ID, model.EventClaimWaitlisted)
+	assertSingleClaimNotification(t, model.EventClaimWaitlisted, waiting.ID, "Anda Masuk Daftar Tunggu")
 
 	c.expect(http.MethodPost, fmt.Sprintf("/claims/%d/cancel", holder.ID), peserta(26), nil, http.StatusOK, "", nil)
 
-	promotedOutboxID := psql(t, fmt.Sprintf(
-		"SELECT id FROM outbox WHERE event_type = '%s' AND (payload->>'claim_id')::int = %d",
-		model.EventClaimPromoted, waiting.ID,
-	))
-	if promotedOutboxID == "" {
-		t.Fatalf("event %s untuk klaim %d tidak ditemukan", model.EventClaimPromoted, waiting.ID)
-	}
-	if got := waitOutboxNotification(t, promotedOutboxID); got != "Anda Mendapat Slot" {
-		t.Fatalf("subject notifikasi promoted = %q, want %q", got, "Anda Mendapat Slot")
-	}
+	expectEvents(t, holder.ID)
+	expectEvents(t, waiting.ID, model.EventClaimWaitlisted, model.EventClaimPromoted)
+	assertSingleClaimNotification(t, model.EventClaimPromoted, waiting.ID, "Anda Mendapat Slot")
 }
 
 func TestExpiryWorkerClosesExpiredBatchAndReleasesSlots(t *testing.T) {
@@ -97,7 +108,7 @@ func TestExpiryWorkerClosesExpiredBatchAndReleasesSlots(t *testing.T) {
 		t.Fatalf("status awal tidak sesuai: %s, %s, %s", pendingClaim1.Status, pendingClaim2.Status, waitlistedClaim.Status)
 	}
 
-	psql(t, fmt.Sprintf("UPDATE batches SET opens_at = NOW() - INTERVAL '10 minutes', closes_at = NOW() - INTERVAL '1 minute' WHERE id = %d", f.batchID))
+	psql(t, fmt.Sprintf("UPDATE batches SET closes_at = NOW() - INTERVAL '1 minute' WHERE id = %d", f.batchID))
 
 	deadline := time.Now().Add(75 * time.Second)
 	for {
