@@ -12,13 +12,41 @@ import (
 	"bansos-backend/app/model"
 )
 
-func waitNotificationSent(t *testing.T, outboxID string) {
+func assertSingleCertificateOutboxAndNotification(t *testing.T, eventType, serial string, userID int, wantSubject string) string {
 	t.Helper()
+
+	countBySerial := psql(t, fmt.Sprintf(
+		"SELECT count(*) FROM outbox WHERE event_type = '%s' AND payload->>'serial' = '%s'",
+		eventType, serial,
+	))
+	if countBySerial != "1" {
+		t.Fatalf("event %s untuk serial %s harus tepat 1 di outbox, dapat %s", eventType, serial, countBySerial)
+	}
+
+	outboxID := psql(t, fmt.Sprintf(
+		"SELECT id FROM outbox WHERE event_type = '%s' AND payload->>'serial' = '%s'",
+		eventType, serial,
+	))
+
+	countByUser := psql(t, fmt.Sprintf(
+		"SELECT count(*) FROM outbox WHERE event_type = '%s' AND (payload->>'user_id')::int = %d AND id >= %s",
+		eventType, userID, outboxID,
+	))
+	if countByUser != "1" {
+		t.Fatalf("event %s untuk user %d harus tepat 1 di outbox, dapat %s", eventType, userID, countByUser)
+	}
+
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		sent := psql(t, fmt.Sprintf("SELECT count(*) FROM notifications WHERE outbox_id = %s AND sent_at IS NOT NULL", outboxID))
-		if sent == "1" {
-			return
+		sentCount := psql(t, fmt.Sprintf(
+			"SELECT count(*) FROM notifications WHERE outbox_id = %s AND sent_at IS NOT NULL",
+			outboxID,
+		))
+		if sentCount == "1" {
+			break
+		}
+		if sentCount != "0" {
+			t.Fatalf("notifikasi terkirim untuk outbox %s (%s) harus tepat 1, dapat %s", outboxID, eventType, sentCount)
 		}
 		if time.Now().After(deadline) {
 			published := psql(t, fmt.Sprintf("SELECT published_at IS NOT NULL FROM outbox WHERE id = %s", outboxID))
@@ -26,6 +54,24 @@ func waitNotificationSent(t *testing.T, outboxID string) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+
+	totalNotifByOutbox := psql(t, fmt.Sprintf(
+		"SELECT count(*) FROM notifications WHERE outbox_id = %s",
+		outboxID,
+	))
+	if totalNotifByOutbox != "1" {
+		t.Fatalf("total baris notifikasi untuk outbox %s (%s) harus tepat 1, dapat %s", outboxID, eventType, totalNotifByOutbox)
+	}
+
+	totalNotifByUser := psql(t, fmt.Sprintf(
+		"SELECT count(*) FROM notifications WHERE user_id = %d AND subject = '%s' AND outbox_id >= %s",
+		userID, wantSubject, outboxID,
+	))
+	if totalNotifByUser != "1" {
+		t.Fatalf("total notifikasi %q untuk user %d harus tepat 1, dapat %s", wantSubject, userID, totalNotifByUser)
+	}
+
+	return outboxID
 }
 
 func TestCertificateIssueAuthorizationAndValidation(t *testing.T) {
@@ -71,18 +117,24 @@ func TestCertificateLifecycleOutboxAndPublicVerify(t *testing.T) {
 	if issued.ID < 1 || !strings.HasPrefix(issued.Serial, "BANSOS-") || issued.Status != "issued" || issued.IssuedAt == nil {
 		t.Fatalf("data sertifikat terbit tidak valid: %+v", issued)
 	}
-
 	c.expect(http.MethodPost, "/certificates", pengelola, map[string]int{"claim_id": cl.ID}, http.StatusConflict, "CONFLICT", nil)
 
-	outboxRow := psql(t, fmt.Sprintf(
-		"SELECT id, payload->>'user_id', payload->>'module_name' FROM outbox WHERE event_type = '%s' AND payload->>'serial' = '%s'",
-		model.EventCertificateIssued, issued.Serial,
+	issueOutboxID := assertSingleCertificateOutboxAndNotification(
+		t, model.EventCertificateIssued, issued.Serial, pesertaBase+21, "Sertifikat BANSOS Terbit",
+	)
+	payloadRow := psql(t, fmt.Sprintf(
+		"SELECT payload->>'user_id', payload->>'module_name' FROM outbox WHERE id = %s",
+		issueOutboxID,
 	))
-	parts := strings.Split(outboxRow, "|")
-	if len(parts) != 3 || parts[1] != fmt.Sprint(pesertaBase+21) || parts[2] != "Modul Uji Integrasi War" {
-		t.Fatalf("payload outbox certificate.issued tidak sesuai: %q", outboxRow)
+	parts := strings.Split(payloadRow, "|")
+	if len(parts) != 2 || parts[0] != fmt.Sprint(pesertaBase+21) || parts[1] != "Modul Uji Integrasi War" {
+		t.Fatalf("payload outbox certificate.issued tidak sesuai: %q", payloadRow)
 	}
-	waitNotificationSent(t, parts[0])
+
+	c.expect(http.MethodPost, "/certificates", pengelola, map[string]int{"claim_id": cl.ID}, http.StatusConflict, "CONFLICT", nil)
+	assertSingleCertificateOutboxAndNotification(
+		t, model.EventCertificateIssued, issued.Serial, pesertaBase+21, "Sertifikat BANSOS Terbit",
+	)
 
 	c.expect(http.MethodGet, "/certificates/mine", "", nil, http.StatusUnauthorized, "UNAUTHORIZED", nil)
 	var mine []model.Certificate
@@ -124,15 +176,14 @@ func TestCertificateLifecycleOutboxAndPublicVerify(t *testing.T) {
 	}
 
 	c.expect(http.MethodPatch, fmt.Sprintf("/certificates/%d/revoke", issued.ID), pengelola, nil, http.StatusConflict, "CONFLICT", nil)
+	assertSingleCertificateOutboxAndNotification(
+		t, model.EventCertificateRevoked, issued.Serial, pesertaBase+21, "Sertifikat BANSOS Dicabut",
+	)
 
-	revokeOutboxID := psql(t, fmt.Sprintf(
-		"SELECT id FROM outbox WHERE event_type = '%s' AND payload->>'serial' = '%s'",
-		model.EventCertificateRevoked, issued.Serial,
-	))
-	if revokeOutboxID == "" {
-		t.Fatalf("event certificate.revoked tidak ditemukan di outbox untuk serial %s", issued.Serial)
-	}
-	waitNotificationSent(t, revokeOutboxID)
+	c.expect(http.MethodPatch, fmt.Sprintf("/certificates/%d/revoke", issued.ID), pengelola, nil, http.StatusConflict, "CONFLICT", nil)
+	assertSingleCertificateOutboxAndNotification(
+		t, model.EventCertificateRevoked, issued.Serial, pesertaBase+21, "Sertifikat BANSOS Dicabut",
+	)
 
 	var verifiedRevoked model.CertificateResponse
 	c.expect(http.MethodGet, "/certificates/verify/"+issued.Serial, "", nil, http.StatusOK, "", &verifiedRevoked)
