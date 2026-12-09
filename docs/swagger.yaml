@@ -21,6 +21,12 @@ definitions:
       status:
         type: string
     type: object
+  model.CancelClaimRequest:
+    properties:
+      note:
+        maxLength: 255
+        type: string
+    type: object
   model.Certificate:
     properties:
       claim_id:
@@ -86,6 +92,75 @@ definitions:
     required:
     - title
     type: object
+  model.Claim:
+    properties:
+      batch_id:
+        type: integer
+      claimed_at:
+        type: string
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      id:
+        type: integer
+      status:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  model.ClaimDetail:
+    properties:
+      batch_closes_at:
+        type: string
+      batch_id:
+        type: integer
+      batch_opens_at:
+        type: string
+      claimed_at:
+        type: string
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      id:
+        type: integer
+      module_code:
+        type: string
+      module_id:
+        type: integer
+      module_title:
+        type: string
+      status:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  model.ClaimLog:
+    properties:
+      actor_id:
+        type: integer
+      claim_id:
+        type: integer
+      created_at:
+        type: string
+      from_status:
+        type: string
+      id:
+        type: integer
+      note:
+        type: string
+      to_status:
+        type: string
+    type: object
+  model.CompleteLessonRequest:
+    properties:
+      lesson_slug:
+        maxLength: 100
+        type: string
+    required:
+    - lesson_slug
+    type: object
   model.CreateBatchRequest:
     properties:
       closes_at:
@@ -100,6 +175,14 @@ definitions:
     - closes_at
     - opens_at
     - quota
+    type: object
+  model.CreateClaimRequest:
+    properties:
+      batch_id:
+        minimum: 1
+        type: integer
+    required:
+    - batch_id
     type: object
   model.CreateModuleRequest:
     properties:
@@ -197,10 +280,82 @@ definitions:
         type: string
       module_id:
         type: integer
+      quizzes:
+        items:
+          $ref: '#/definitions/model.Quiz'
+        type: array
       title:
         type: string
       updated_at:
         type: string
+    type: object
+  model.ProgressSummary:
+    properties:
+      completed:
+        type: boolean
+      completed_lessons:
+        items:
+          type: string
+        type: array
+      module_id:
+        type: integer
+      module_title:
+        type: string
+      passed:
+        type: boolean
+      passed_quizzes:
+        type: integer
+      percent:
+        type: integer
+      quiz_scores:
+        additionalProperties:
+          type: integer
+        type: object
+      total_lessons:
+        type: integer
+      total_quizzes:
+        type: integer
+      updated_at:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  model.Question:
+    properties:
+      id:
+        type: string
+      options:
+        items:
+          type: string
+        type: array
+      text:
+        type: string
+    type: object
+  model.Quiz:
+    properties:
+      questions:
+        items:
+          $ref: '#/definitions/model.Question'
+        type: array
+      slug:
+        type: string
+      title:
+        type: string
+    type: object
+  model.QuizResult:
+    properties:
+      best_score:
+        type: integer
+      passing_score:
+        type: integer
+      progress:
+        $ref: '#/definitions/model.ProgressSummary'
+      quiz_passed:
+        type: boolean
+      quiz_slug:
+        type: string
+      score:
+        type: integer
     type: object
   model.RefreshRequest:
     properties:
@@ -222,6 +377,19 @@ definitions:
         type: boolean
     required:
     - is_active
+    type: object
+  model.SubmitQuizRequest:
+    properties:
+      answers:
+        additionalProperties:
+          type: integer
+        type: object
+      quiz_slug:
+        maxLength: 100
+        type: string
+    required:
+    - answers
+    - quiz_slug
     type: object
   model.TokenPair:
     properties:
@@ -316,6 +484,20 @@ definitions:
       role:
         type: string
     type: object
+  model.VerifyClaimRequest:
+    properties:
+      note:
+        maxLength: 255
+        type: string
+      status:
+        enum:
+        - approved
+        - rejected
+        - waitlisted
+        type: string
+    required:
+    - status
+    type: object
   model.WebResponse:
     properties:
       code:
@@ -340,12 +522,51 @@ definitions:
           $ref: '#/definitions/model.Chapter'
         minItems: 1
         type: array
+      quizzes:
+        items:
+          $ref: '#/definitions/service.UpsertQuizRequest'
+        type: array
       title:
         maxLength: 150
         minLength: 3
         type: string
     required:
     - chapters
+    - title
+    type: object
+  service.UpsertQuestionRequest:
+    properties:
+      answer:
+        minimum: 0
+        type: integer
+      id:
+        type: string
+      options:
+        items:
+          type: string
+        minItems: 2
+        type: array
+      text:
+        type: string
+    required:
+    - id
+    - options
+    - text
+    type: object
+  service.UpsertQuizRequest:
+    properties:
+      questions:
+        items:
+          $ref: '#/definitions/service.UpsertQuestionRequest'
+        minItems: 1
+        type: array
+      slug:
+        type: string
+      title:
+        type: string
+    required:
+    - questions
+    - slug
     - title
     type: object
 info:
@@ -891,6 +1112,69 @@ paths:
       summary: Ubah batch (Admin)
       tags:
       - batches
+  /batches/{id}/claims:
+    get:
+      description: Daftar klaim di satu batch untuk diverifikasi, dengan cursor pagination.
+      parameters:
+      - description: ID batch
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Filter status
+        enum:
+        - pending
+        - approved
+        - rejected
+        - cancelled
+        - expired
+        - waitlisted
+        in: query
+        name: status
+        type: string
+      - description: Jumlah baris, 1 sampai 100
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor dari meta halaman sebelumnya
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Claim'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar klaim pada batch (Pengelola)
+      tags:
+      - claims
   /batches/{id}/status:
     patch:
       consumes:
@@ -1067,6 +1351,464 @@ paths:
       summary: Verifikasi sertifikat publik
       tags:
       - certificates
+  /claims:
+    post:
+      consumes:
+      - application/json
+      description: Mengamankan slot secara atomik. Bila kuota penuh, klaim tetap dibuat
+        dengan status waitlisted.
+      parameters:
+      - description: ID batch yang dibuka
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CreateClaimRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Claim'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 'War slot: klaim kursi di batch (Peserta)'
+      tags:
+      - claims
+  /claims/{id}:
+    get:
+      description: Peserta hanya melihat klaim miliknya, klaim orang lain dijawab
+        404. Pemegang claim:read:any melihat semua klaim.
+      parameters:
+      - description: ID klaim
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Claim'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail klaim
+      tags:
+      - claims
+  /claims/{id}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Membatalkan klaim pending atau waitlisted milik sendiri. Slot yang
+        dilepas otomatis dipakai antrean terdepan.
+      parameters:
+      - description: ID klaim
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Catatan pembatalan
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/model.CancelClaimRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Claim'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Membatalkan klaim sendiri (Peserta)
+      tags:
+      - claims
+  /claims/{id}/logs:
+    get:
+      description: Riwayat transisi status sebuah klaim, dengan aturan akses yang
+        sama dengan detail klaim.
+      parameters:
+      - description: ID klaim
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.ClaimLog'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Log perubahan status klaim
+      tags:
+      - claims
+  /claims/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Menyetujui, menolak, atau memindahkan klaim ke daftar tunggu. Penolakan
+        memicu promosi antrean, persetujuan menerbitkan event claim.approved.
+      parameters:
+      - description: ID klaim
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status tujuan dan catatan
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.VerifyClaimRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Claim'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mengubah status klaim (Pengelola)
+      tags:
+      - claims
+  /me/claims:
+    get:
+      description: Daftar klaim milik user yang login beserta modul dan jadwal batch,
+        dengan cursor pagination.
+      parameters:
+      - description: Filter status
+        enum:
+        - pending
+        - approved
+        - rejected
+        - cancelled
+        - expired
+        - waitlisted
+        in: query
+        name: status
+        type: string
+      - description: Jumlah baris, 1 sampai 100
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor dari meta halaman sebelumnya
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.ClaimDetail'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Riwayat klaim peserta
+      tags:
+      - claims
+  /me/progress:
+    get:
+      description: Ringkasan progres untuk setiap modul yang klaimnya sudah approved.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.ProgressSummary'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ringkasan progres semua modul (Peserta)
+      tags:
+      - progress
+  /me/progress/{id}:
+    get:
+      description: Jumlah lesson selesai, persentase, dan status tamat. Hanya untuk
+        modul dengan klaim approved.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ProgressSummary'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Progres satu modul (Peserta)
+      tags:
+      - progress
+  /me/progress/{id}/lessons:
+    post:
+      consumes:
+      - application/json
+      description: 'Idempoten: menandai lesson yang sama berkali-kali tidak menggandakan
+        progres. Slug harus ada di konten modul.'
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Slug lesson
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.CompleteLessonRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ProgressSummary'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Menandai lesson selesai (Peserta)
+      tags:
+      - progress
+  /me/progress/{id}/quizzes:
+    post:
+      consumes:
+      - application/json
+      description: Jawaban dinilai di server dengan kunci jawaban dari konten modul.
+        Skor 0 sampai 100, lulus bila skor minimal 75. Boleh diulang; yang disimpan
+        skor terbaik. Pertanyaan yang tidak dijawab dihitung salah.
+      parameters:
+      - description: ID modul
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Slug kuis dan jawaban (ID pertanyaan ke index opsi)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.SubmitQuizRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.WebResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.QuizResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mengerjakan kuis modul (Peserta)
+      tags:
+      - progress
   /modules:
     get:
       description: Daftar modul dengan filter category, level, dan status, memakai
