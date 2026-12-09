@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"errors"
 	"testing"
 
@@ -25,7 +26,7 @@ func TestCanTransitionClaim(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		if got := CanTransitionClaim(tc.from, tc.to); got != tc.want {
+		if got := servicepkg.CanTransitionClaim(tc.from, tc.to); got != tc.want {
 			t.Errorf("CanTransitionClaim(%s, %s) = %v, want %v", tc.from, tc.to, got, tc.want)
 		}
 	}
@@ -33,31 +34,31 @@ func TestCanTransitionClaim(t *testing.T) {
 
 func TestIsFinalClaimStatus(t *testing.T) {
 	for _, s := range []string{model.ClaimRejected, model.ClaimCancelled, model.ClaimExpired} {
-		if !IsFinalClaimStatus(s) {
+		if !servicepkg.IsFinalClaimStatus(s) {
 			t.Errorf("%s seharusnya final", s)
 		}
 	}
 	for _, s := range []string{model.ClaimPending, model.ClaimApproved, model.ClaimWaitlisted} {
-		if IsFinalClaimStatus(s) {
+		if servicepkg.IsFinalClaimStatus(s) {
 			t.Errorf("%s seharusnya belum final", s)
 		}
 	}
 }
 
 func TestSlotAccounting(t *testing.T) {
-	if !TransitionReleasesSlot(model.ClaimPending, model.ClaimRejected) {
+	if !servicepkg.TransitionReleasesSlot(model.ClaimPending, model.ClaimRejected) {
 		t.Error("pending ke rejected harus melepas slot")
 	}
-	if !TransitionReleasesSlot(model.ClaimApproved, model.ClaimCancelled) {
+	if !servicepkg.TransitionReleasesSlot(model.ClaimApproved, model.ClaimCancelled) {
 		t.Error("approved ke cancelled harus melepas slot")
 	}
-	if TransitionReleasesSlot(model.ClaimWaitlisted, model.ClaimExpired) {
+	if servicepkg.TransitionReleasesSlot(model.ClaimWaitlisted, model.ClaimExpired) {
 		t.Error("waitlisted tidak memegang slot, tidak ada yang dilepas")
 	}
-	if TransitionReleasesSlot(model.ClaimPending, model.ClaimApproved) {
+	if servicepkg.TransitionReleasesSlot(model.ClaimPending, model.ClaimApproved) {
 		t.Error("pending ke approved tetap memegang slot")
 	}
-	if !TransitionTakesSlot(model.ClaimWaitlisted, model.ClaimPending) {
+	if !servicepkg.TransitionTakesSlot(model.ClaimWaitlisted, model.ClaimPending) {
 		t.Error("promosi waitlist harus mengambil slot")
 	}
 }
@@ -65,17 +66,17 @@ func TestSlotAccounting(t *testing.T) {
 func TestCheckClaimTransitionErrors(t *testing.T) {
 	var appErr *helper.AppError
 
-	err := CheckClaimTransition(model.ClaimPending, "unknown")
+	err := servicepkg.CheckClaimTransition(model.ClaimPending, "unknown")
 	if !errors.As(err, &appErr) || appErr.Code != helper.CodeBadRequest {
 		t.Fatalf("status tidak dikenal harus BAD_REQUEST, dapat %v", err)
 	}
 
-	err = CheckClaimTransition(model.ClaimRejected, model.ClaimApproved)
+	err = servicepkg.CheckClaimTransition(model.ClaimRejected, model.ClaimApproved)
 	if !errors.As(err, &appErr) || appErr.Code != helper.CodeConflict {
 		t.Fatalf("transisi terlarang harus CONFLICT, dapat %v", err)
 	}
 
-	if err := CheckClaimTransition(model.ClaimPending, model.ClaimApproved); err != nil {
+	if err := servicepkg.CheckClaimTransition(model.ClaimPending, model.ClaimApproved); err != nil {
 		t.Fatalf("transisi sah tidak boleh error: %v", err)
 	}
 }
@@ -84,27 +85,27 @@ func TestCheckUserCancel(t *testing.T) {
 	var appErr *helper.AppError
 	claim := &model.Claim{ID: 1, UserID: 7, Status: model.ClaimPending}
 
-	err := CheckUserCancel(claim, 8)
+	err := servicepkg.CheckUserCancel(claim, 8)
 	if !errors.As(err, &appErr) || appErr.Code != helper.CodeNotFound {
 		t.Fatalf("klaim milik orang lain harus NOT_FOUND, dapat %v", err)
 	}
 
-	if err := CheckUserCancel(claim, 7); err != nil {
+	if err := servicepkg.CheckUserCancel(claim, 7); err != nil {
 		t.Fatalf("pemilik boleh membatalkan klaim pending: %v", err)
 	}
 
 	claim.Status = model.ClaimRejected
-	err = CheckUserCancel(claim, 7)
+	err = servicepkg.CheckUserCancel(claim, 7)
 	if !errors.As(err, &appErr) || appErr.Code != helper.CodeConflict {
 		t.Fatalf("klaim rejected tidak bisa dibatalkan, dapat %v", err)
 	}
 }
 
 func TestDecisionNoteOnlyForRejection(t *testing.T) {
-	if got := decisionNote(model.ClaimRejected, "berkas tidak lengkap"); got != "berkas tidak lengkap" {
+	if got := servicepkg.ClaimDecisionNote(model.ClaimRejected, "berkas tidak lengkap"); got != "berkas tidak lengkap" {
 		t.Errorf("catatan penolakan harus diteruskan, dapat %q", got)
 	}
-	if got := decisionNote(model.ClaimApproved, "catatan internal"); got != "" {
+	if got := servicepkg.ClaimDecisionNote(model.ClaimApproved, "catatan internal"); got != "" {
 		t.Errorf("catatan approve tidak boleh diteruskan, dapat %q", got)
 	}
 }
@@ -124,7 +125,7 @@ func TestClaimDecisionEventType(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		event, ok := ClaimDecisionEventType(tc.to)
+		event, ok := servicepkg.ClaimDecisionEventType(tc.to)
 		if event != tc.wantEvent || ok != tc.wantOK {
 			t.Errorf("ClaimDecisionEventType(%s) = (%q, %v), want (%q, %v)", tc.to, event, ok, tc.wantEvent, tc.wantOK)
 		}

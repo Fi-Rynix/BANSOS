@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"context"
 	"errors"
 	"io"
@@ -41,7 +42,7 @@ func TestExpiryWorker_HandleExpireBatch(t *testing.T) {
 		var expiredBatches []int
 		var closedBatches []int
 
-		w := NewExpiryWorker(&stubExpiryTxRunner{}, &stubExpiryRepo{
+		w := servicepkg.NewExpiryWorker(&stubExpiryTxRunner{}, &stubExpiryRepo{
 			findFn: func(ctx context.Context, db repository.DBTX) ([]int, error) {
 				return []int{10, 12}, nil
 			},
@@ -65,7 +66,7 @@ func TestExpiryWorker_HandleExpireBatch(t *testing.T) {
 
 	t.Run("error repository diteruskan untuk retry asynq", func(t *testing.T) {
 		dbErr := errors.New("connection reset")
-		w := NewExpiryWorker(&stubExpiryTxRunner{}, &stubExpiryRepo{
+		w := servicepkg.NewExpiryWorker(&stubExpiryTxRunner{}, &stubExpiryRepo{
 			findFn: func(ctx context.Context, db repository.DBTX) ([]int, error) {
 				return nil, dbErr
 			},
@@ -80,7 +81,7 @@ func TestExpiryWorker_HandleExpireBatch(t *testing.T) {
 	t.Run("tidak ada batch kedaluwarsa, expire dan close tidak dipanggil", func(t *testing.T) {
 		var expireCalled, closeCalled bool
 
-		w := NewExpiryWorker(&stubExpiryTxRunner{}, &stubExpiryRepo{
+		w := servicepkg.NewExpiryWorker(&stubExpiryTxRunner{}, &stubExpiryRepo{
 			findFn: func(ctx context.Context, db repository.DBTX) ([]int, error) {
 				return []int{}, nil
 			},

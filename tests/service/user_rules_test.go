@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"strings"
 	"testing"
 
@@ -42,28 +43,28 @@ func TestPasswordStrengthReason(t *testing.T) {
 		{"RahasiaKuat1", ""},
 	}
 	for _, c := range cases {
-		if got := PasswordStrengthReason(c.password); got != c.want {
+		if got := servicepkg.PasswordStrengthReason(c.password); got != c.want {
 			t.Errorf("PasswordStrengthReason(%q) = %q, want %q", c.password, got, c.want)
 		}
 	}
 }
 
 func TestWeakPasswordsListJanganMemuatSeedAdmin(t *testing.T) {
-	if isWeakPassword("BansosAdmin2026") {
-		t.Fatal("password seed admin tidak boleh masuk daftar lemah")
+	if got := servicepkg.PasswordStrengthReason("BansosAdmin2026"); got != "" {
+		t.Fatalf("password seed admin seharusnya lolos, dapat %q", got)
 	}
-	if isWeakPassword("bansosadmin2026") {
-		t.Fatal("pembanding lemah harus case insensitive dan bukan seed admin")
+	if got := servicepkg.PasswordStrengthReason("BaNsOs123"); got != "terlalu umum, pilih password lain" {
+		t.Fatalf("pemeriksaan password lemah harus case-insensitive, dapat %q", got)
 	}
 }
 
 func TestValidateRegister(t *testing.T) {
-	errs := ValidateRegister(modelTestRegisterOK())
+	errs := servicepkg.ValidateRegister(modelTestRegisterOK())
 	if len(errs) != 0 {
 		t.Fatalf("registrasi valid ditolak: %v", errs)
 	}
 
-	bad := ValidateRegister(modelTestRegisterEmpty())
+	bad := servicepkg.ValidateRegister(modelTestRegisterEmpty())
 	for _, key := range []string{"name", "email", "password"} {
 		if bad[key] == "" {
 			t.Errorf("field %s seharusnya punya pesan error, dapat %v", key, bad)
@@ -72,40 +73,40 @@ func TestValidateRegister(t *testing.T) {
 }
 
 func TestValidateUpdateRole(t *testing.T) {
-	if errs := ValidateUpdateRole(modelTestRole("peserta")); errs != nil {
+	if errs := servicepkg.ValidateUpdateRole(modelTestRole("peserta")); errs != nil {
 		t.Errorf("role peserta seharusnya valid, dapat %v", errs)
 	}
-	if errs := ValidateUpdateRole(modelTestRole("superadmin")); errs["role"] == "" {
+	if errs := servicepkg.ValidateUpdateRole(modelTestRole("superadmin")); errs["role"] == "" {
 		t.Errorf("role tak dikenal seharusnya ditolak, dapat %v", errs)
 	}
 }
 
 func TestValidateUpdateName(t *testing.T) {
-	if errs := ValidateUpdateName(modelTestName("Ihya Azzaky")); errs != nil {
+	if errs := servicepkg.ValidateUpdateName(modelTestName("Ihya Azzaky")); errs != nil {
 		t.Errorf("nama wajar seharusnya valid, dapat %v", errs)
 	}
-	if errs := ValidateUpdateName(modelTestName("")); errs["name"] == "" {
+	if errs := servicepkg.ValidateUpdateName(modelTestName("")); errs["name"] == "" {
 		t.Errorf("nama kosong seharusnya ditolak, dapat %v", errs)
 	}
-	if errs := ValidateUpdateName(modelTestName("ab")); errs["name"] == "" {
+	if errs := servicepkg.ValidateUpdateName(modelTestName("ab")); errs["name"] == "" {
 		t.Errorf("nama dua karakter seharusnya ditolak, dapat %v", errs)
 	}
-	if errs := ValidateUpdateName(modelTestName(strings.Repeat("a", 101))); errs["name"] == "" {
+	if errs := servicepkg.ValidateUpdateName(modelTestName(strings.Repeat("a", 101))); errs["name"] == "" {
 		t.Errorf("nama lebih dari 100 karakter seharusnya ditolak, dapat %v", errs)
 	}
 }
 
 func TestValidateSetActive(t *testing.T) {
-	if errs := ValidateSetActive(model.SetActiveRequest{IsActive: modelTestBool(true)}); errs != nil {
+	if errs := servicepkg.ValidateSetActive(model.SetActiveRequest{IsActive: modelTestBool(true)}); errs != nil {
 		t.Errorf("is_active true seharusnya valid, dapat %v", errs)
 	}
-	if errs := ValidateSetActive(model.SetActiveRequest{}); errs["is_active"] == "" {
+	if errs := servicepkg.ValidateSetActive(model.SetActiveRequest{}); errs["is_active"] == "" {
 		t.Errorf("is_active nil seharusnya ditolak, dapat %v", errs)
 	}
 }
 
 func TestNormalizeEmail(t *testing.T) {
-	if got := NormalizeEmail("  Admin-BANSOS@Gmail.COM "); got != "admin-bansos@gmail.com" {
+	if got := servicepkg.NormalizeEmail("  Admin-BANSOS@Gmail.COM "); got != "admin-bansos@gmail.com" {
 		t.Errorf("NormalizeEmail = %q", got)
 	}
 }

@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"strings"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 )
 
 func TestGenerateSerial(t *testing.T) {
-	serial, err := GenerateSerial("GO-101")
+	serial, err := servicepkg.GenerateSerial("GO-101")
 	if err != nil {
 		t.Fatalf("error tidak diharapkan: %v", err)
 	}
@@ -80,7 +81,7 @@ func TestValidateCertificateEligibility(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateCertificateEligibility(&tt.claim, &tt.progress, lessons, tt.quizzes)
+			err := servicepkg.ValidateCertificateEligibility(&tt.claim, &tt.progress, lessons, tt.quizzes)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("ValidateCertificateEligibility() error = %v, wantErr %v", err, tt.wantErr)
 			}

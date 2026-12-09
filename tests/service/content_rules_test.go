@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"testing"
 
 	"bansos-backend/app/model"
@@ -17,13 +18,13 @@ func TestCalculateQuizScore(t *testing.T) {
 		},
 	}
 
-	if got := CalculateQuizScore(quiz, map[string]int{"q1": 1, "q2": 0, "q3": 1}); got != 100 {
+	if got := servicepkg.CalculateQuizScore(quiz, map[string]int{"q1": 1, "q2": 0, "q3": 1}); got != 100 {
 		t.Fatalf("expected 100, got %d", got)
 	}
-	if got := CalculateQuizScore(quiz, map[string]int{"q1": 1, "q2": 1}); got != 33 {
+	if got := servicepkg.CalculateQuizScore(quiz, map[string]int{"q1": 1, "q2": 1}); got != 33 {
 		t.Fatalf("expected 33, got %d", got)
 	}
-	if got := CalculateQuizScore(model.Quiz{}, map[string]int{"q1": 0}); got != 0 {
+	if got := servicepkg.CalculateQuizScore(model.Quiz{}, map[string]int{"q1": 0}); got != 0 {
 		t.Fatalf("expected 0 untuk kuis kosong, got %d", got)
 	}
 }
@@ -36,14 +37,14 @@ func TestFindQuizBySlug(t *testing.T) {
 		},
 	}
 
-	q, ok := FindQuizBySlug(content, "kuis-akhir")
+	q, ok := servicepkg.FindQuizBySlug(content, "kuis-akhir")
 	if !ok || q == nil || q.Title != "Akhir" {
 		t.Fatalf("expected menemukan kuis-akhir, got %+v (ok=%v)", q, ok)
 	}
-	if _, ok := FindQuizBySlug(content, "tidak-ada"); ok {
+	if _, ok := servicepkg.FindQuizBySlug(content, "tidak-ada"); ok {
 		t.Fatal("expected false untuk slug tidak ditemukan")
 	}
-	if _, ok := FindQuizBySlug(nil, "kuis-awal"); ok {
+	if _, ok := servicepkg.FindQuizBySlug(nil, "kuis-awal"); ok {
 		t.Fatal("expected false untuk content nil")
 	}
 }
@@ -58,7 +59,7 @@ func TestValidateModuleQuizzes(t *testing.T) {
 			},
 		},
 	}
-	if errs := ValidateModuleQuizzes(valid); errs != nil {
+	if errs := servicepkg.ValidateModuleQuizzes(valid); errs != nil {
 		t.Fatalf("expected nil error, got %+v", errs)
 	}
 
@@ -79,7 +80,7 @@ func TestValidateModuleQuizzes(t *testing.T) {
 			},
 		},
 	}
-	errs := ValidateModuleQuizzes(invalid)
+	errs := servicepkg.ValidateModuleQuizzes(invalid)
 	if len(errs) != 3 {
 		t.Fatalf("expected 3 validation errors, got %+v", errs)
 	}
