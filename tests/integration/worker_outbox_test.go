@@ -108,7 +108,7 @@ func TestExpiryWorkerClosesExpiredBatchAndReleasesSlots(t *testing.T) {
 		t.Fatalf("status awal tidak sesuai: %s, %s, %s", pendingClaim1.Status, pendingClaim2.Status, waitlistedClaim.Status)
 	}
 
-	psql(t, fmt.Sprintf("UPDATE batches SET closes_at = NOW() - INTERVAL '1 minute' WHERE id = %d", f.batchID))
+	psql(t, fmt.Sprintf("UPDATE batches SET opens_at = NOW() - INTERVAL '1 hour', closes_at = NOW() - INTERVAL '1 minute' WHERE id = %d", f.batchID))
 
 	deadline := time.Now().Add(75 * time.Second)
 	for {
