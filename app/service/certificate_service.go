@@ -13,13 +13,13 @@ import (
 	"bansos-backend/helper"
 )
 
-type txRunner interface {
+type TransactionRunner interface {
 	WithTx(ctx context.Context, fn func(tx repository.DBTX) error) error
 }
 
 type CertificateService struct {
 	db           repository.DBTX
-	tx           txRunner
+	tx           TransactionRunner
 	certRepo     repository.CertificateRepository
 	claimRepo    repository.ClaimRepository
 	batchRepo    repository.BatchRepository
@@ -28,6 +28,34 @@ type CertificateService struct {
 	progressRepo repository.ProgressRepository
 	contentRepo  repository.ContentRepository
 	outboxRepo   repository.OutboxRepository
+}
+
+type CertificateServiceDependencies struct {
+	DB           repository.DBTX
+	Tx           TransactionRunner
+	CertRepo     repository.CertificateRepository
+	ClaimRepo    repository.ClaimRepository
+	BatchRepo    repository.BatchRepository
+	ModuleRepo   repository.ModuleRepository
+	UserRepo     repository.UserRepository
+	ProgressRepo repository.ProgressRepository
+	ContentRepo  repository.ContentRepository
+	OutboxRepo   repository.OutboxRepository
+}
+
+func NewCertificateServiceWithDependencies(deps CertificateServiceDependencies) *CertificateService {
+	return &CertificateService{
+		db:           deps.DB,
+		tx:           deps.Tx,
+		certRepo:     deps.CertRepo,
+		claimRepo:    deps.ClaimRepo,
+		batchRepo:    deps.BatchRepo,
+		moduleRepo:   deps.ModuleRepo,
+		userRepo:     deps.UserRepo,
+		progressRepo: deps.ProgressRepo,
+		contentRepo:  deps.ContentRepo,
+		outboxRepo:   deps.OutboxRepo,
+	}
 }
 
 func NewCertificateService(
@@ -41,22 +69,22 @@ func NewCertificateService(
 	contentRepo repository.ContentRepository,
 	outboxRepo repository.OutboxRepository,
 ) *CertificateService {
-	var tx txRunner
+	var tx TransactionRunner
 	if pool != nil {
 		tx = repository.NewTxManager(pool)
 	}
-	return &CertificateService{
-		db:           pool,
-		tx:           tx,
-		certRepo:     certRepo,
-		claimRepo:    claimRepo,
-		batchRepo:    batchRepo,
-		moduleRepo:   moduleRepo,
-		userRepo:     userRepo,
-		progressRepo: progressRepo,
-		contentRepo:  contentRepo,
-		outboxRepo:   outboxRepo,
-	}
+	return NewCertificateServiceWithDependencies(CertificateServiceDependencies{
+		DB:           pool,
+		Tx:           tx,
+		CertRepo:     certRepo,
+		ClaimRepo:    claimRepo,
+		BatchRepo:    batchRepo,
+		ModuleRepo:   moduleRepo,
+		UserRepo:     userRepo,
+		ProgressRepo: progressRepo,
+		ContentRepo:  contentRepo,
+		OutboxRepo:   outboxRepo,
+	})
 }
 
 // IssueCertificate godoc

@@ -74,9 +74,9 @@ func CheckUserCancel(claim *model.Claim, userID int) error {
 	return CheckClaimTransition(claim.Status, model.ClaimCancelled)
 }
 
-// decisionNote hanya meneruskan catatan pengelola untuk penolakan, sebagai
+// ClaimDecisionNote hanya meneruskan catatan pengelola untuk penolakan, sebagai
 // alasan di email peserta. Catatan approve bersifat internal.
-func decisionNote(to, note string) string {
+func ClaimDecisionNote(to, note string) string {
 	if to == model.ClaimRejected {
 		return note
 	}

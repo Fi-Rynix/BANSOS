@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"context"
 	"encoding/json"
 	"errors"
@@ -200,7 +201,7 @@ func TestNotificationWorker_HandleSend_Success(t *testing.T) {
 			var markSentOutboxID int64
 			var markSentUserID int
 
-			w := NewNotificationWorker(
+			w := servicepkg.NewNotificationWorker(
 				&stubUserContactFetcher{
 					fn: func(ctx context.Context, userID int) (string, string, error) {
 						if userID != 900412 {
@@ -258,7 +259,7 @@ func TestNotificationWorker_HandleSend_AlreadySent(t *testing.T) {
 	mailerCalled := false
 	markSentCalled := false
 
-	w := NewNotificationWorker(
+	w := servicepkg.NewNotificationWorker(
 		&stubUserContactFetcher{
 			fn: func(ctx context.Context, userID int) (string, string, error) {
 				return "Budi", "budi@example.com", nil
@@ -304,7 +305,7 @@ func TestNotificationWorker_HandleSend_Errors(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	t.Run("event_type tidak dikenal memakai SkipRetry", func(t *testing.T) {
-		w := NewNotificationWorker(
+		w := servicepkg.NewNotificationWorker(
 			&stubUserContactFetcher{},
 			&stubNotificationRepo{},
 			&stubNotificationTxRunner{},
@@ -319,7 +320,7 @@ func TestNotificationWorker_HandleSend_Errors(t *testing.T) {
 	})
 
 	t.Run("user tidak ditemukan memakai SkipRetry", func(t *testing.T) {
-		w := NewNotificationWorker(
+		w := servicepkg.NewNotificationWorker(
 			&stubUserContactFetcher{
 				fn: func(ctx context.Context, userID int) (string, string, error) {
 					return "", "", repository.ErrNotFound
@@ -344,7 +345,7 @@ func TestNotificationWorker_HandleSend_Errors(t *testing.T) {
 
 	t.Run("permanent delivery error memakai SkipRetry dan tidak MarkSent", func(t *testing.T) {
 		markSentCalled := false
-		w := NewNotificationWorker(
+		w := servicepkg.NewNotificationWorker(
 			&stubUserContactFetcher{
 				fn: func(ctx context.Context, userID int) (string, string, error) {
 					return "Budi", "budi@example.invalid", nil
@@ -381,7 +382,7 @@ func TestNotificationWorker_HandleSend_Errors(t *testing.T) {
 
 	t.Run("temporary delivery error diteruskan untuk retry tanpa MarkSent", func(t *testing.T) {
 		markSentCalled := false
-		w := NewNotificationWorker(
+		w := servicepkg.NewNotificationWorker(
 			&stubUserContactFetcher{
 				fn: func(ctx context.Context, userID int) (string, string, error) {
 					return "Budi", "budi@example.com", nil

@@ -164,7 +164,7 @@ func (s *ClaimService) changeStatus(ctx context.Context, actorID, claimID int, t
 			return err
 		}
 		if eventType, ok := ClaimDecisionEventType(to); ok {
-			if err := s.publishClaimEvent(ctx, tx, eventType, updated, batch.ModuleID, decisionNote(to, note)); err != nil {
+			if err := s.publishClaimEvent(ctx, tx, eventType, updated, batch.ModuleID, ClaimDecisionNote(to, note)); err != nil {
 				return err
 			}
 		}

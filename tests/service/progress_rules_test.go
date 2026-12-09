@@ -1,6 +1,7 @@
-package service
+package service_test
 
 import (
+	servicepkg "bansos-backend/app/service"
 	"slices"
 	"testing"
 
@@ -10,22 +11,22 @@ import (
 var sampleLessons = []string{"intro", "variabel", "fungsi", "error"}
 
 func TestCheckLessonExists(t *testing.T) {
-	if err := CheckLessonExists("fungsi", sampleLessons); err != nil {
+	if err := servicepkg.CheckLessonExists("fungsi", sampleLessons); err != nil {
 		t.Fatalf("lesson ada, tidak boleh error: %v", err)
 	}
-	if err := CheckLessonExists("goroutine", sampleLessons); err == nil {
+	if err := servicepkg.CheckLessonExists("goroutine", sampleLessons); err == nil {
 		t.Fatal("lesson tidak ada harus error")
 	}
 }
 
 func TestCheckQuizScore(t *testing.T) {
 	for _, s := range []int{0, 50, 100} {
-		if err := CheckQuizScore(s); err != nil {
+		if err := servicepkg.CheckQuizScore(s); err != nil {
 			t.Errorf("skor %d seharusnya sah: %v", s, err)
 		}
 	}
 	for _, s := range []int{-1, 101} {
-		if err := CheckQuizScore(s); err == nil {
+		if err := servicepkg.CheckQuizScore(s); err == nil {
 			t.Errorf("skor %d seharusnya ditolak", s)
 		}
 	}
@@ -33,26 +34,26 @@ func TestCheckQuizScore(t *testing.T) {
 
 func TestCountCompletedLessonsIgnoresUnknownAndDuplicate(t *testing.T) {
 	completed := []string{"intro", "intro", "lama-dihapus", "fungsi"}
-	if got := CountCompletedLessons(completed, sampleLessons); got != 2 {
+	if got := servicepkg.CountCompletedLessons(completed, sampleLessons); got != 2 {
 		t.Fatalf("got %d, want 2", got)
 	}
 }
 
 func TestIsModuleCompleted(t *testing.T) {
-	if !IsModuleCompleted([]string{"error", "fungsi", "variabel", "intro"}, sampleLessons) {
+	if !servicepkg.IsModuleCompleted([]string{"error", "fungsi", "variabel", "intro"}, sampleLessons) {
 		t.Error("semua lesson selesai harus completed")
 	}
-	if IsModuleCompleted([]string{"intro"}, sampleLessons) {
+	if servicepkg.IsModuleCompleted([]string{"intro"}, sampleLessons) {
 		t.Error("baru satu lesson belum completed")
 	}
-	if IsModuleCompleted(nil, nil) {
+	if servicepkg.IsModuleCompleted(nil, nil) {
 		t.Error("modul tanpa lesson tidak boleh dianggap completed")
 	}
 }
 
 func TestSummarizeProgress(t *testing.T) {
 	p := model.Progress{UserID: 1, ModuleID: 2, CompletedLessons: []string{"intro", "fungsi", "variabel"}}
-	s := SummarizeProgress(p, sampleLessons, nil)
+	s := servicepkg.SummarizeProgress(p, sampleLessons, nil)
 	if s.TotalLessons != 4 || s.Percent != 75 || s.Completed || s.Passed {
 		t.Fatalf("ringkasan salah: %+v", s)
 	}
@@ -63,7 +64,7 @@ var sampleQuizzes = []string{"kuis-awal", "kuis-akhir"}
 func TestIsQuizPassed(t *testing.T) {
 	cases := map[int]bool{0: false, 74: false, 75: true, 100: true}
 	for score, want := range cases {
-		if got := IsQuizPassed(score); got != want {
+		if got := servicepkg.IsQuizPassed(score); got != want {
 			t.Errorf("IsQuizPassed(%d) = %v, want %v", score, got, want)
 		}
 	}
@@ -71,10 +72,10 @@ func TestIsQuizPassed(t *testing.T) {
 
 func TestCountPassedQuizzesIgnoresRemovedQuiz(t *testing.T) {
 	scores := map[string]int{"kuis-awal": 80, "kuis-akhir": 74, "kuis-lama": 100}
-	if got := CountPassedQuizzes(scores, sampleQuizzes); got != 1 {
+	if got := servicepkg.CountPassedQuizzes(scores, sampleQuizzes); got != 1 {
 		t.Fatalf("got %d, want 1", got)
 	}
-	if got := CountPassedQuizzes(nil, sampleQuizzes); got != 0 {
+	if got := servicepkg.CountPassedQuizzes(nil, sampleQuizzes); got != 0 {
 		t.Fatalf("skor kosong: got %d, want 0", got)
 	}
 }
@@ -82,10 +83,10 @@ func TestCountPassedQuizzesIgnoresRemovedQuiz(t *testing.T) {
 func TestCheckQuizAnswers(t *testing.T) {
 	quiz := model.Quiz{Slug: "kuis-awal", Questions: []model.Question{{ID: "q1"}, {ID: "q2"}}}
 
-	if fields := CheckQuizAnswers(quiz, map[string]int{"q1": 0}); fields != nil {
+	if fields := servicepkg.CheckQuizAnswers(quiz, map[string]int{"q1": 0}); fields != nil {
 		t.Fatalf("jawaban sebagian harus sah: %v", fields)
 	}
-	fields := CheckQuizAnswers(quiz, map[string]int{"q1": 0, "q9": 1})
+	fields := servicepkg.CheckQuizAnswers(quiz, map[string]int{"q1": 0, "q9": 1})
 	if _, ok := fields["answers.q9"]; !ok || len(fields) != 1 {
 		t.Fatalf("ID pertanyaan asing harus ditolak: %v", fields)
 	}
@@ -108,7 +109,7 @@ func TestSummarizeProgressPassed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		p := model.Progress{CompletedLessons: tc.lessons, QuizScores: tc.scores}
-		s := SummarizeProgress(p, sampleLessons, tc.quizzes)
+		s := servicepkg.SummarizeProgress(p, sampleLessons, tc.quizzes)
 		if s.Passed != tc.want {
 			t.Errorf("%s: Passed = %v, want %v (%+v)", tc.name, s.Passed, tc.want, s)
 		}
@@ -120,10 +121,10 @@ func TestSummarizeProgressPassed(t *testing.T) {
 
 func TestModuleQuizSlugs(t *testing.T) {
 	content := &model.ModuleContent{Quizzes: []model.Quiz{{Slug: "kuis-awal"}, {Slug: "kuis-akhir"}}}
-	if got := ModuleQuizSlugs(content); !slices.Equal(got, sampleQuizzes) {
+	if got := servicepkg.ModuleQuizSlugs(content); !slices.Equal(got, sampleQuizzes) {
 		t.Fatalf("got %v", got)
 	}
-	if got := ModuleQuizSlugs(nil); got == nil || len(got) != 0 {
+	if got := servicepkg.ModuleQuizSlugs(nil); got == nil || len(got) != 0 {
 		t.Fatalf("konten nil harus slice kosong, bukan %v", got)
 	}
 }
@@ -137,13 +138,13 @@ func TestModuleLessonSlugs(t *testing.T) {
 		},
 	}
 
-	got := ModuleLessonSlugs(content)
+	got := servicepkg.ModuleLessonSlugs(content)
 	want := []string{"intro", "variabel", "fungsi"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ModuleLessonSlugs = %v, want %v", got, want)
 	}
 
-	if got := ModuleLessonSlugs(nil); got == nil || len(got) != 0 {
+	if got := servicepkg.ModuleLessonSlugs(nil); got == nil || len(got) != 0 {
 		t.Fatalf("konten nil harus menghasilkan slice kosong, bukan %v", got)
 	}
 }
